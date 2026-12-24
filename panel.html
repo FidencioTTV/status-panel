@@ -234,6 +234,31 @@
      between the ticket and the title, outside the scrolling title, so it stays visible. The
      owner column is unchanged. Completed rows are unchanged. */
   .missions .ovf{flex:none;font-size:10px;font-weight:600;line-height:14px;color:#f2b33d;border:1px solid #f2b33d;border-radius:6px;padding:0 4px;margin-right:5px;white-space:nowrap}
+  /* Audit item 2 (copy only, Dec 24 2026): restore M-9's short-window reflow. M-17's five-row rules
+     above (.missions{flex:0 0 auto}, .done-list{flex:0 0 auto;max-height:104px}) came later and
+     overrode M-9's shorter-window rules. These repeats come after them, so on windows shorter than
+     820px the missions card and its lists can shrink again and the completed list is capped, and
+     the lower cards are not clipped. Tall windows keep the five-row layout. */
+  @media (max-height: 820px){
+    .missions{flex:0 1 auto;min-height:76px;overflow:hidden}
+    .missions > h2{flex:none}
+    #mission-open{flex:0 1 auto;min-height:21px;overflow-y:auto}
+    .missions .sub{flex:0 1 auto;min-height:0;overflow:hidden}
+    .missions .sub > h2{flex:none}
+    .done-list{flex:0 1 auto;min-height:21px;max-height:63px}
+  }
+  @media (max-height: 700px){
+    .done-list{max-height:42px}
+  }
+  /* Audit item 5 (copy only, Dec 24 2026): apply M-15's worker-name clipping fix to completed
+     mission rows (#mission-done). The worker name gets its own grid column, is capped, and ends
+     in an ellipsis instead of running into the title or the time on narrow widths. */
+  #mission-done .m > div:first-child{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);column-gap:8px;align-items:baseline;min-width:0;overflow:hidden}
+  #mission-done .m .mh{min-width:0;overflow:hidden}
+  #mission-done .m .mo{flex:none;min-width:0;max-width:96px;overflow:hidden;text-overflow:ellipsis}
+  #mission-done .m .mo > span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+  #mission-done .m .mo > span.dup{display:none}
+  #mission-done .m .mo.overflowing > span{padding-right:0;animation:none}
 </style>
 </head>
 <body>

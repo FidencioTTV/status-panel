@@ -23,6 +23,10 @@ BOTS = [
     ("xsb", "XSB", "1d578ada-76ce-4360-9a79-0193cf6c50b0"),
     ("ce", "Content Engine", "fd26db71-33ad-41b2-b4a5-a1ff290d4f90"),
 ]
+# Work queue only. Not added to BOTS, so completion counting stays as it was.
+QUEUE_BOTS = BOTS + [
+    ("mr", "Mission Router", "f4f19ac1-7c9a-4d54-b39e-befa318bb105"),
+]
 
 WAITING = re.compile(
     r"waiting on you|waiting for fid|waits for fid|hasn't confirmed|haven't said yet|"
@@ -85,6 +89,33 @@ def latest_rows(cur, agent_id):
     ).fetchall()
 
 
+
+OTHER_MISSION_WAITING = re.compile(r"(?:all|still)\s+waiting on fid", re.I)
+SELF_WAITING = re.compile(
+    r"\b(?:i['’]?m|i am|i['’]?ve been|i have been)\s+(?:all\s+|still\s+)?waiting on fid\b",
+    re.I,
+)
+TICKET_OR_MISSIONS = re.compile(r"\bM-\d+\b|\bmissions\b", re.I)
+
+
+def ignore_other_mission_waiting(text):
+    """Drop 'still/all waiting on Fid' only in a sentence about other missions."""
+    text = text or ""
+    parts = re.split(r"(?<=[.!?])\s+", text)
+    out = []
+    for sent in parts:
+        phrase = OTHER_MISSION_WAITING.search(sent)
+        if not phrase:
+            out.append(sent)
+            continue
+        bare = re.fullmatch(r"\s*(?:all|still)\s+waiting on fid[.!?]?\s*", sent, re.I)
+        if bare or SELF_WAITING.search(sent) or not TICKET_OR_MISSIONS.search(sent):
+            out.append(sent)
+            continue
+        out.append(OTHER_MISSION_WAITING.sub(" ", sent))
+    return " ".join(out)
+
+
 def classify(rows):
     if not rows:
         return "unknown", "No local message", None, "No local chat record was readable."
@@ -105,7 +136,13 @@ def classify(rows):
         text = latest_assistant[2] or ""
         src_ts = latest_assistant[1]
 
-    if WAITING.search(text):
+    # Narrow waiting-label rule, every row. A finished report about other
+    # missions can say "still waiting on Fid" or "all waiting on Fid".
+    # Ignore that phrase only when the same sentence names a ticket number
+    # or the word "missions". Leave it when the bot is talking about itself,
+    # such as "I'm still waiting on Fid" or a bare "Still waiting on Fid".
+    wait_text = ignore_other_mission_waiting(text)
+    if WAITING.search(wait_text):
         return "waiting", first_sentence(text), src_ts, first_sentence(text, 220)
     if is_blocked(text) and not DONE.search(text):
         return "blocked", first_sentence(text), src_ts, first_sentence(text, 220)
@@ -284,7 +321,7 @@ def main():
     queue = []
     feed = []
     notes = []
-    for rid, owner, aid in BOTS:
+    for rid, owner, aid in QUEUE_BOTS:
         rows = latest_rows(cur, aid)
         status, job, ts, detail = classify(rows)
         since = iso(ts) if ts else old_by_id.get(rid, {}).get("since")
@@ -304,6 +341,19 @@ def main():
             job = "Idle"
             if "The title is set." in (row.get("detail") or ""):
                 row["detail"] = "Idle. Source: local search index, latest message."
+        # Mission Router only. A finished report can say other missions
+        # "all waiting on Fid" or "still waiting on Fid". That is not
+        # Mission Router itself waiting, so show idle when those are the
+        # only waiting phrases and the latest message is its own report.
+        if rid == "mr" and status == "waiting" and rows and rows[0][0] == "assistant":
+            latest_assistant = next((r for r in rows if r[0] == "assistant"), None)
+            text = (latest_assistant[2] if latest_assistant else "") or ""
+            stripped = re.sub(r"(?:all|still)\s+waiting on fid", " ", text, flags=re.I)
+            if latest_assistant and not WAITING.search(stripped):
+                status = "idle"
+                job = "Last job finished: " + first_sentence(text, 54)
+                row["status"] = status
+                row["job"] = job
         queue.append(row)
         if ts:
             feed.append((ts, f"{clock(ts)}", f"{owner}: {status}, {job}"))
