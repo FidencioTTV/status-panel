@@ -1,0 +1,603 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Status Panel</title>
+<style>
+  /* Matched to the Grok Bot desktop app look: near-black surfaces, soft gray cards,
+     rounded pills, muted gray secondary text, small round colored bot avatars. */
+  :root{
+    --bg:#151515; --panel:#151515; --main:#1c1c1c; --row:#242424; --rowhover:#2b2b2b;
+    --line:#2a2a2a; --pill:#2e2e2e;
+    --text:#ececec; --muted:#8a8a8a; --faint:#6f6f6f;
+    --green:#3ecf8e; --amber:#f2b33d; --red:#ef5b5b;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+    font:13px/1.4 -apple-system,"Segoe UI",Inter,system-ui,sans-serif}
+  .panel{width:100%;max-width:100%;min-width:0;height:100vh;display:flex;flex-direction:column;background:var(--panel)}
+  header{display:flex;align-items:center;gap:8px;padding:12px 14px 10px}
+  .logo{width:22px;height:22px;border-radius:50%;background:#5fd3c4;flex:none}
+  header h1{font-size:14px;margin:0;font-weight:600;flex:1}
+  .sample{font-size:10px;color:var(--muted);background:var(--pill);border-radius:999px;padding:2px 8px}
+  .badge{position:relative;min-width:22px;height:22px;border-radius:999px;background:var(--red);
+    color:#fff;font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center;padding:0 7px}
+  .badge.pulse::after{content:"";position:absolute;inset:-4px;border-radius:999px;border:2px solid var(--red);
+    animation:pulse 1.6s ease-out infinite}
+  @keyframes pulse{0%{transform:scale(.8);opacity:.9}100%{transform:scale(1.35);opacity:0}}
+  section{padding:8px 10px}
+  h2{font-size:12px;color:var(--muted);margin:2px 6px 8px;font-weight:500}
+  .queue{flex:1 1 auto;overflow-y:auto}
+  .legend{display:flex;gap:6px;margin:0 4px 8px}
+  .legend span{font-size:11px;color:#cfcfcf;background:var(--pill);border-radius:999px;padding:2px 9px}
+  .legend span::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;vertical-align:1px}
+  .legend .g::before{background:var(--green)} .legend .a::before{background:var(--amber)} .legend .r::before{background:var(--red)}
+  .legend .i::before{background:#4a90f5} .legend .u::before{background:#4a4a4a}
+  /* Rows styled like the app's bot list: round avatar, bold name, muted second line, time on the right */
+  .row{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:center;
+    border-radius:12px;padding:8px 10px;cursor:pointer}
+  .row:hover{background:var(--row)}
+  .avatar{position:relative;width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+    font-weight:700;font-size:13px;color:#141414}
+  .in-progress .avatar{background:#3ecf8e !important}
+  .blocked .avatar{background:#f2c230 !important}
+  .waiting .avatar{background:#ff5a36 !important}
+  .idle .avatar{background:#4a90f5 !important}
+  .unknown .avatar{background:#4a4a4a !important}
+  .job{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .owner{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .age{color:var(--faint);font-size:12px;white-space:nowrap;text-align:right;align-self:start;padding-top:1px}
+  .card{background:var(--main);border:1px solid var(--line);border-radius:14px;margin:4px 10px;padding:10px 12px}
+  .strip{flex:none}
+  .spend{display:grid;grid-template-columns:92px 1fr 52px;gap:8px;align-items:center;margin-bottom:6px;font-size:12px}
+  .spend:last-child{margin-bottom:0}
+  .bar{height:6px;background:var(--pill);border-radius:999px;overflow:hidden}
+  .bar i{display:block;height:100%;border-radius:999px;background:#cfcfcf}
+  .spend b{font-weight:500;text-align:right;color:var(--muted)}
+  .feed{flex:0 0 180px;overflow-y:auto}
+  .ev{display:grid;grid-template-columns:58px 1fr;gap:8px;padding:5px 0;font-size:12px}
+  .ev time{color:var(--faint);font-variant-numeric:tabular-nums}
+  .ev span{color:#d6d6d6}
+  .detail{position:absolute;inset:0;background:var(--panel);display:none;flex-direction:column;padding:12px 14px}
+  .detail.open{display:flex}
+  .panel{position:relative}
+  .back{align-self:flex-start;background:var(--pill);color:var(--text);border:0;border-radius:999px;padding:4px 12px;font:inherit;font-size:12px;cursor:pointer;margin-bottom:12px}
+  .detail h3{margin:0 0 4px;font-size:15px}
+  .detail .meta{color:var(--muted);font-size:12px;margin-bottom:10px}
+  .detail .body{white-space:pre-line;background:var(--main);border:1px solid var(--line);border-radius:14px;padding:10px 12px;font-size:12.5px;color:#d6d6d6}
+  .detail .note{margin-top:auto;color:var(--faint);font-size:10px}
+  footer{padding:8px 16px 10px;color:var(--faint);font-size:10px}
+
+  .warn{display:none;margin:4px 10px;padding:10px 12px;border:1px solid #5a4520;border-radius:14px;background:#241c10}
+  .warn.show{display:block}
+  .warn h2{margin:0 0 6px;color:#f2b33d}
+  .warn .who{font-weight:600}
+  .warn .count{font-variant-numeric:tabular-nums;color:#f2b33d;font-size:18px;font-weight:700;margin:6px 0}
+  .warn .hint{color:var(--muted);font-size:11px;margin-top:6px}
+  .warn button{margin-top:8px;background:var(--pill);color:var(--text);border:0;border-radius:999px;padding:4px 12px;font:inherit;font-size:12px;cursor:pointer}
+  .warn button:disabled{opacity:.45;cursor:not-allowed}
+
+
+  /* Last-change timestamp sits in the existing footer corner. */
+  footer{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+  #last-change{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
+  #spend-note{white-space:normal;overflow:visible;text-overflow:clip;margin:2px 0 8px}
+  /* Visual flash when a bot newly becomes waiting. Does not recolor bubbles. */
+  .panel.wait-flash{animation:waitflash 1.2s ease-out 1}
+  @keyframes waitflash{
+    0%{box-shadow:inset 0 0 0 0 rgba(255,90,54,0)}
+    25%{box-shadow:inset 0 0 0 3px rgba(255,90,54,.95)}
+    100%{box-shadow:inset 0 0 0 0 rgba(255,90,54,0)}
+  }
+
+
+  /* One-direction loop for text that does not fit. CSS animation only.
+     Text that fits is not given the overflowing class, so it stays still. */
+  .row > div { min-width: 0; }
+  .marquee { display: block; overflow: hidden; white-space: nowrap; text-overflow: clip; max-width: 100%; }
+  .marquee > span { display: inline-block; white-space: nowrap; }
+  .marquee.overflowing > span {
+    padding-right: 48px;
+    animation: loopone var(--dur, 16s) linear infinite;
+  }
+  @keyframes loopone {
+    from { transform: translateX(0); }
+    to { transform: translateX(-100%); }
+  }
+  .ev span.marquee { min-width: 0; }
+
+  .done-today{margin:0 10px 4px;padding:8px 12px;background:var(--main);border:1px solid var(--line);border-radius:14px;display:flex;align-items:baseline;gap:8px}
+  .done-today b{font-size:18px;font-weight:700}
+  .done-today .note{color:var(--muted);font-size:11px}
+  /* Missions: open missions and missions completed today. Display only. */
+  .missions{margin:0 10px 4px;padding:8px 12px;background:var(--main);border:1px solid var(--line);border-radius:14px}
+  .missions h2{margin:2px 0 6px}
+  .missions .m{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:baseline;padding:3px 0;font-size:12px}
+  .missions .mt{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .missions .mo{color:var(--muted);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .missions .ms{font-size:11px;white-space:nowrap;text-align:right}
+  .missions .ms.blocked{color:#f2c230} .missions .ms.waiting{color:#ff5a36} .missions .ms.paused{color:var(--muted)}
+  .missions .hp{color:#f2b33d;font-size:10px;margin-right:4px}
+  .missions .empty{color:var(--faint);font-size:11px;padding:2px 0}
+  .missions .sub{margin-top:6px;border-top:1px solid var(--line);padding-top:4px}
+  /* Edge fix: a long mission title must not widen its grid column past the card.
+     Without this the title and the state/time on the right ran past the panel edge,
+     and the title's marquee never saw itself as overflowing. */
+  .missions{flex-shrink:0}
+  .missions .m{grid-template-columns:minmax(0,1fr) auto}
+  .missions .m > div{min-width:0}
+  .done-today .note{min-width:0;overflow:hidden}
+
+  /* Hide scrollbar visuals only. Overflow stays scrollable by wheel, touch, and keys. */
+  *{scrollbar-width:none;-ms-overflow-style:none}
+  *::-webkit-scrollbar{width:0;height:0;display:none}
+
+  /* Condensed bottom cards, five agent rows kept visible, scrollable completed list. */
+  .strip.card{padding:6px 12px 7px}
+  .strip h2{margin:0 0 2px}
+  #spend-note{margin:0 0 4px;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .strip .spend{margin-bottom:3px;font-size:11px}
+  .strip .bar{height:4px}
+  .feed.card{flex:0 0 auto;padding:6px 12px 6px;overflow:hidden}
+  .feed h2{margin:0 0 2px}
+  .feed .ev{padding:2px 0;font-size:11px}
+  .queue{flex:0 0 auto}
+  .missions{flex:0 1 auto;min-height:0;display:flex;flex-direction:column}
+  #mission-open{flex:0 1 auto;min-height:0;overflow-y:auto}
+  .missions .sub{flex:0 1 auto;min-height:0;display:flex;flex-direction:column}
+  .done-list{max-height:84px;overflow-y:auto;overflow-x:hidden}
+  #mission-open{flex-shrink:0}
+  #mission-open .m{cursor:pointer}
+  .done-list .m{cursor:pointer;border-radius:8px;padding:3px 4px}
+  .done-list .m:hover{background:var(--row)}
+  /* Mission rows on one line (title, owner, state/time) to leave room for the five agent rows. */
+  .missions .m{grid-template-columns:minmax(0,1fr) auto auto;padding:2px 4px}
+  .missions .m > div{display:flex;align-items:baseline;gap:6px;min-width:0}
+  .missions .mt{flex:0 1 auto;min-width:0}
+  .missions .mo{flex:none;max-width:40%}
+  .missions{padding:6px 12px}
+  .missions h2{margin:1px 0 3px}
+  .missions .sub{margin-top:4px;padding-top:3px}
+  /* When mission lists outgrow the space above the five agent rows, the missions card scrolls instead of spilling over the queue. */
+  .missions{overflow-x:hidden;overflow-y:auto}
+  /* A little more room for the mission lists: tighter queue heading, feed limited to about three lines. */
+  .queue h2{margin-bottom:4px}
+  .feed .ev:nth-child(n+4){display:none}
+  .missions .tk{color:var(--muted);font-weight:600;font-size:11px;margin-right:5px}
+  /* Static ticket numbers: the ticket sits outside the title's marquee, so it stays still
+     while the title (and HIGH badge) keep the one-direction loop. */
+  .missions .mh{display:flex;align-items:baseline;flex:0 1 auto;min-width:0}
+  .missions .mh > .tk{flex:none;margin-right:5px}
+  .missions .mh > .mt{flex:0 1 auto;min-width:0}
+
+  /* Window reflow (Dec 23, 7:19 PM CT approval): the panel fills the window width and height,
+     so sections use whatever width the window has. Layout only; no zoom or scaling. */
+  html,body{overflow:hidden}
+  .panel > *{max-width:100%}
+  header{min-width:0;flex-wrap:wrap}
+  header h1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  /* Tight rows wrap onto a second line when the window is narrow. */
+  @media (max-width: 339px){ .legend{flex-wrap:wrap;row-gap:4px} }
+  .done-today{flex-wrap:wrap;min-width:0}
+  footer{flex-wrap:wrap}
+  #foot-text{min-width:0}
+  .strip .spend{grid-template-columns:minmax(0,92px) minmax(0,1fr) auto}
+  .strip .spend > span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  /* Shorter windows: the missions card (already scrollable) and then the live feed give up
+     height before the five agent rows do, so the queue is not covered. */
+  .missions{flex-shrink:1}
+  #mission-open{min-height:0;overflow-y:auto}
+  /* Keep the Completed today list from collapsing to zero height; the missions card scrolls instead. */
+  .done-list{min-height:0;flex-shrink:0}
+  .feed.card{flex-shrink:1;min-height:0;overflow-y:auto}
+  .queue{flex-shrink:0}
+  @media (max-height: 820px){
+    .done-list{max-height:63px}
+  }
+  @media (max-height: 700px){
+    header{padding:8px 14px 6px}
+    .done-today{padding:5px 12px}
+    .feed .ev:nth-child(n+3){display:none}
+    .done-list{max-height:42px}
+  }
+  @media (max-height: 600px){
+    .feed .ev:nth-child(n+2){display:none}
+  }
+  /* Worker-name overlap fix (Dec 23, 7:37 PM CT approval): on open mission rows the owner/worker
+     cell is its own grid column, so it always sits beside the title with a gap and never over it.
+     A long worker name is capped and clipped inside its own cell. Completed rows are unchanged. */
+  #mission-open .m{grid-template-columns:minmax(0,1fr) minmax(0,auto) auto;column-gap:8px}
+  #mission-open .m > .mh{min-width:0;overflow:hidden}
+  #mission-open .m > .mo{flex:none;min-width:0;max-width:96px;overflow:hidden;text-overflow:ellipsis}
+  #mission-open .m > .mo > span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+  #mission-open .m > .mo > span.dup{display:none}
+  #mission-open .m > .mo.overflowing > span{padding-right:0;animation:none}
+  /* Independent mission scrolling (Dec 23, 7:38 PM CT approval): the open missions list and the
+     Completed today list each scroll vertically on their own inside the missions card. The
+     "Open missions" and "Completed today" headers sit outside the scrolling lists, so they stay
+     still. The card itself no longer scrolls. Sideways title marquees are unchanged. */
+  .missions{overflow-y:hidden}
+  .missions > h2{flex:none}
+  #mission-open{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden}
+  .missions .sub{flex:0 0 auto;min-height:0;overflow:hidden}
+  .missions .sub > h2{flex:none}
+  .done-list{flex:1 1 auto;min-height:0;max-height:44px;overflow-y:auto;overflow-x:hidden}
+  /* Five-row windows (Dec 23, 7:40 PM CT approval): when a section has at least five missions,
+     its list is exactly five rows tall and scrolls on its own to reach the rest. With fewer than
+     five, the list is only as tall as the rows it has. Headers stay outside the lists. */
+  .missions{flex:0 0 auto}
+  #mission-open{flex:0 0 auto;max-height:104px}
+  .missions .sub{flex:0 0 auto}
+  .done-list{flex:0 0 auto;max-height:104px}
+  /* Overflow mark (Dec 23, 7:57 PM CT approval): a small fixed "Overflow" tag on an open mission
+     row as soon as the mission is marked for overflow, before any worker is assigned. It sits
+     between the ticket and the title, outside the scrolling title, so it stays visible. The
+     owner column is unchanged. Completed rows are unchanged. */
+  .missions .ovf{flex:none;font-size:10px;font-weight:600;line-height:14px;color:#f2b33d;border:1px solid #f2b33d;border-radius:6px;padding:0 4px;margin-right:5px;white-space:nowrap}
+</style>
+</head>
+<body>
+<div class="panel" id="panel">
+  <header>
+    <span class="logo"></span>
+    <h1>Shared status</h1>
+    <span class="sample" id="data-label">SAMPLE DATA</span>
+    <div class="badge pulse" id="alert" title="Items blocked or waiting on you">3</div>
+  </header>
+
+
+  <section class="warn" id="warn">
+    <h2>Approval warning</h2>
+    <div class="who" id="warn-who"></div>
+    <div id="warn-action"></div>
+    <div class="count" id="warn-count"></div>
+    <button id="expedite" type="button" disabled>Expedite (Fid only)</button>
+    <div class="hint" id="warn-hint">A typed "no" goes to Chief of Staff only. This panel cannot receive it.</div>
+  </section>
+
+  <section class="done-today" id="done-today" title="Finished working-group jobs today">
+    <span>Completed today</span>
+    <b id="done-count">0</b>
+    <span class="note" id="done-note"></span>
+  </section>
+
+  <section class="missions" id="missions">
+    <h2>Open missions</h2>
+    <div id="mission-open"></div>
+    <div class="sub"><h2>Completed today</h2><div id="mission-done" class="done-list"></div></div>
+  </section>
+
+  <section class="queue">
+    <h2>Work queue</h2>
+    <div class="legend"><span class="g">In progress</span><span class="a">Blocked</span><span class="r">Waiting on you</span><span class="i">Idle</span><span class="u">Unknown</span></div>
+    <div id="queue"></div>
+  </section>
+
+  <section class="strip card">
+    <h2>Weekly usage shares</h2>
+    <div class="owner" id="spend-note"></div>
+    <div id="spend"></div>
+  </section>
+
+  <section class="feed card">
+    <h2>Live feed</h2>
+    <div id="feed"></div>
+  </section>
+
+  <footer id="foot"><span id="foot-text">Click a row to see its detail.</span><span id="last-change"></span></footer>
+
+  <div class="detail" id="detail">
+    <button class="back" id="back">‹ Back</button>
+    <h3 id="d-job"></h3>
+    <div class="meta" id="d-meta"></div>
+    <div class="body" id="d-body"></div>
+    <div class="note">Later, clicking a row will open this detail in chat.</div>
+  </div>
+</div>
+<script src="status-data.js"></script>
+<script src="approval-state.js"></script>
+
+<script>
+// ---- Data comes from status-data.js, the shared status list. ----
+let state = window.STATUS_DATA;
+
+const SAMPLE_NOW = new Date("2026-12-23T13:15:00-06:00");
+function age(iso){
+  const ref = state.sample ? SAMPLE_NOW : new Date();
+  const m = Math.max(0, Math.round((ref - new Date(iso))/60000));
+  return m < 60 ? m + "m" : Math.floor(m/60) + "h " + (m%60) + "m";
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+
+function markOverflow(){
+  document.querySelectorAll(".marquee").forEach(box => {
+    const inner = box.querySelector(":scope > span:not(.dup)");
+    if (!inner) return;
+    const dup = box.querySelector(":scope > span.dup");
+    const extra = Math.ceil(inner.scrollWidth - box.clientWidth);
+    if (extra > 1) {
+      box.classList.add("overflowing");
+      if (!dup) {
+        const copy = inner.cloneNode(true);
+        copy.classList.add("dup");
+        copy.setAttribute("aria-hidden", "true");
+        box.appendChild(copy);
+      }
+      // About 14 px per second, half the previous 28 px per second.
+      // Mission marquees (open missions and Completed today, titles and owners) run at 28 px per second.
+      const travel = inner.offsetWidth;
+      const inMissions = !!box.closest(".missions");
+      box.style.setProperty("--dur", inMissions
+        ? Math.max(6, travel / 28).toFixed(1) + "s"
+        : Math.max(12, travel / 14).toFixed(1) + "s");
+      box.style.removeProperty("--shift");
+    } else {
+      box.classList.remove("overflowing");
+      if (dup) dup.remove();
+      box.style.removeProperty("--shift");
+      box.style.removeProperty("--dur");
+    }
+  });
+}
+
+function render(s){
+  const palette = ["#5fd3c4","#f5a623","#7b61ff","#4a90f5","#e8743b","#a259e6"];
+  const colorOf = name => { let h=0; for (const c of name) h=(h*31+c.charCodeAt(0))>>>0; return palette[h%palette.length]; };
+  const initials = name => name.split(/\s+/).map(w=>w[0]).join("").slice(0,2).toUpperCase();
+  document.getElementById("queue").innerHTML = s.queue.map(r => `
+    <div class="row ${r.status}" data-id="${esc(r.id)}" title="Open detail in chat">
+      <span class="avatar" style="background:${colorOf(r.owner)}">${esc(initials(r.owner))}</span>
+      <div><div class="job marquee"><span>${esc(r.job)}</span></div><div class="owner marquee"><span>${esc(r.owner)}</span></div></div>
+      <div class="age">${age(r.since)}</div>
+    </div>`).join("");
+
+  const shareOf = x => Number(x.share != null ? x.share : x.tokens);
+  const max = Math.max(1, ...s.spend.map(shareOf));
+  document.getElementById("spend").innerHTML = s.spend.map(x => `
+    <div class="spend"><span>${esc(x.bot)}</span>
+      <div class="bar"><i style="width:${(shareOf(x)/max*100).toFixed(0)}%"></i></div>
+      <b>${x.share != null ? esc(String(x.share)) + "%" : x.tokens.toLocaleString()}</b></div>`).join("");
+
+  document.getElementById("feed").innerHTML = s.feed.map(e => `
+    <div class="ev"><time>${esc(e.t)}</time><span class="marquee"><span>${esc(e.text)}</span></span></div>`).join("");
+
+  const done = s.completedToday || {};
+  const doneCount = document.getElementById("done-count");
+  const doneNote = document.getElementById("done-note");
+  if (doneCount) doneCount.textContent = (done.count == null ? 0 : done.count);
+  if (doneNote) {
+    if (done.startedFromNow && done.startedAt) {
+      const st = new Date(done.startedAt);
+      doneNote.textContent = isNaN(st) ? "Earlier today not counted" : "Since " + st.toLocaleTimeString("en-US", {hour:"numeric", minute:"2-digit", timeZone:"America/Chicago"}) + " CT";
+    } else {
+      doneNote.textContent = "";
+    }
+  }
+
+  const ms = s.missions || {open:[], completedToday:[]};
+  const openBox = document.getElementById("mission-open");
+  const doneBox = document.getElementById("mission-done");
+  if (openBox) openBox.innerHTML = (ms.open && ms.open.length) ? ms.open.map(m => `
+    <div class="m" data-open-mid="${esc(m.id)}"><div class="mh">${m.ticket ? `<span class="tk">` + esc(m.ticket) + "</span>" : ""}${m.overflow ? `<span class="ovf" title="Marked for overflow">Overflow</span>` : ""}<div class="mt marquee"><span>${m.priority === "high" ? '<span class="hp">HIGH</span>' : ""}${esc(m.title)}</span></div></div><div class="mo marquee"><span>${esc(m.displayOwner || m.owner)}</span></div>
+      <div class="ms ${m.state === "blocked" ? "blocked" : m.state === "waiting on Fid" ? "waiting" : m.state === "paused" ? "paused" : ""}">${esc(m.stateLabel || m.state)}</div></div>`).join("")
+    : `<div class="empty">No open missions</div>`;
+  if (doneBox) doneBox.innerHTML = (ms.completedToday && ms.completedToday.length) ? ms.completedToday.map(m => `
+    <div class="m" data-mid="${esc(m.id)}" title="Click for details"><div><div class="mh">${m.ticket ? `<span class="tk">` + esc(m.ticket) + "</span>" : ""}<div class="mt marquee"><span>${esc(m.title)}</span></div></div><div class="mo marquee"><span>${esc(m.displayOwner || m.owner)}</span></div></div>
+      <div class="ms">${esc(new Date(m.completedAt).toLocaleTimeString("en-US", {hour:"numeric", minute:"2-digit", timeZone:"America/Chicago"}))}</div></div>`).join("")
+    : `<div class="empty">No missions completed yet</div>`;
+
+  document.getElementById("data-label").textContent = s.sample ? "SAMPLE DATA" : "LIVE SNAPSHOT";
+  document.getElementById("foot-text").textContent = s.sample
+    ? "Foundation only, sample data. Click a row to see its detail."
+    : "Snapshot from each bot's latest readable message. Click a row to see its detail.";
+  showLastChange(s);
+  const spendBox = document.getElementById("spend");
+  const noteEl = document.getElementById("spend-note");
+  if (noteEl) noteEl.textContent = (s.spend && s.spend.length) ? (s.spendNote || "") : "";
+  if (!s.spend || s.spend.length === 0) {
+    spendBox.innerHTML = `<div class="owner">${esc(s.spendNote || "Token spend is not shown.")}</div>`;
+  }
+  const alerts = s.queue.filter(r => r.status === "blocked" || r.status === "waiting").length;
+  const b = document.getElementById("alert");
+  b.textContent = alerts;
+  b.classList.toggle("pulse", alerts > 0);
+  markOverflow();
+}
+
+// Click-through: show the row's detail in the panel. Later this can open it in chat instead.
+const labels = {"in-progress":"In progress","blocked":"Blocked","waiting":"Waiting on you","idle":"Idle","unknown":"Unknown"};
+function openDetail(id){
+  const r = state.queue.find(x => x.id === id);
+  if (!r) return;
+  document.getElementById("d-job").textContent = r.job;
+  document.getElementById("d-meta").textContent = `${r.owner} · ${labels[r.status] || r.status} · sitting ${age(r.since)}`;
+  document.getElementById("d-body").textContent = r.detail || "No detail yet.";
+  document.getElementById("detail").classList.add("open");
+}
+document.getElementById("queue").addEventListener("click", e => {
+  const row = e.target.closest(".row");
+  if (row) openDetail(row.dataset.id);
+});
+
+function fmtTime(iso){
+  const d = new Date(iso);
+  return isNaN(d) ? "" : d.toLocaleTimeString("en-US", {hour:"numeric", minute:"2-digit", timeZone:"America/Chicago"}) + " CT";
+}
+function openMissionDetail(id){
+  const list = (state.missions && state.missions.completedToday) || [];
+  const m = list.find(x => x.id === id);
+  if (!m) return;
+  const d = m.detail || {};
+  document.getElementById("d-job").textContent = m.title;
+  document.getElementById("d-meta").textContent = `${m.owner} · Completed · ${fmtTime(m.completedAt)}`;
+  const lines = [];
+  if (m.ticket) lines.push("Ticket: " + m.ticket);
+  lines.push("Owner: " + (d.owner || m.owner));
+  if (d.workingOnIt) lines.push("Worked on it: " + d.workingOnIt);
+  lines.push("Completed: " + fmtTime(m.completedAt));
+  if (d.priority) lines.push("Priority: " + d.priority);
+  if (d.doneWhen) lines.push("Done when: " + d.doneWhen);
+  if (d.source) lines.push("Started from: " + d.source);
+  if (d.fidFinalized) lines.push("Fid finalized: " + d.fidFinalized);
+  if (d.working) lines.push("Working evidence: " + d.working);
+  else if (d.botReport) lines.push("Bot report: " + d.botReport);
+  if (!m.detail) lines.push("More detail arrives with the next status update.");
+  document.getElementById("d-body").textContent = lines.join("\n");
+  document.getElementById("detail").classList.add("open");
+}
+document.getElementById("mission-done").addEventListener("click", e => {
+  const item = e.target.closest(".m[data-mid]");
+  if (item) openMissionDetail(item.dataset.mid);
+});
+function openMissionDetailOpen(id){
+  const list = (state.missions && state.missions.open) || [];
+  const m = list.find(x => x.id === id);
+  if (!m) return;
+  const d = m.detail || {};
+  document.getElementById("d-job").textContent = m.title;
+  document.getElementById("d-meta").textContent = `${m.owner} · ${m.stateLabel || m.state}`;
+  const lines = [];
+  if (m.ticket) lines.push("Ticket: " + m.ticket);
+  lines.push("Owner: " + m.owner);
+  if (d.workingOnIt) lines.push("Working on it: " + d.workingOnIt);
+  lines.push("State: " + (m.stateLabel || m.state));
+  if (m.openedAt) lines.push("Opened: " + fmtTime(m.openedAt));
+  document.getElementById("d-body").textContent = lines.join("\n");
+  document.getElementById("detail").classList.add("open");
+}
+document.getElementById("mission-open").addEventListener("click", e => {
+  const item = e.target.closest(".m[data-open-mid]");
+  if (item) openMissionDetailOpen(item.dataset.openMid);
+});
+document.getElementById("back").addEventListener("click", () => document.getElementById("detail").classList.remove("open"));
+if (location.hash.startsWith("#detail=")) openDetail(location.hash.slice(8));
+
+
+function statusMap(s){
+  const m = {};
+  (s && s.queue || []).forEach(r => { m[r.id || r.owner] = r.status; });
+  return m;
+}
+function showLastChange(s){
+  const el = document.getElementById("last-change");
+  if (!el) return;
+  if (!s || !s.snapshot) { el.textContent = ""; return; }
+  const d = new Date(s.snapshot);
+  if (isNaN(d)) { el.textContent = ""; return; }
+  el.textContent = "Last change " + d.toLocaleTimeString("en-US", {hour:"numeric", minute:"2-digit", timeZone:"America/Chicago"}) + " CT";
+}
+function alertIfNewlyWaiting(prev, next){
+  const became = (next.queue || []).some(r => r.status === "waiting" && prev[r.id || r.owner] !== "waiting");
+  if (!became) return;
+  const panel = document.getElementById("panel");
+  panel.classList.remove("wait-flash");
+  void panel.offsetWidth;
+  panel.classList.add("wait-flash");
+}
+
+// Event-driven refresh: call update(newState) when the status list changes.
+window.update = function(newState){
+  const prev = statusMap(state);
+  state = Object.assign({}, state, newState);
+  render(state);
+  alertIfNewlyWaiting(prev, state);
+};
+
+// Watch status-data.js for changes and reload it only then. This reacts to file changes; it does not poll.
+try {
+  const src = new URL("status-data.js", location.href).href;
+  new EventSource("/events?file=" + encodeURIComponent(src)).onmessage = () => {
+    const el = document.createElement("script");
+    el.src = "status-data.js?v=" + Date.now();
+    el.onload = () => {
+      const prev = statusMap(state);
+      state = window.STATUS_DATA;
+      render(state);
+      alertIfNewlyWaiting(prev, state);
+      el.remove();
+    };
+    document.body.appendChild(el);
+  };
+} catch (e) { /* opened without the panel server: window.update still works */ }
+
+render(state);
+
+// Every 15 seconds, re-read status-data.js and redraw only when its data changed.
+// A script tag is used because fetch cannot read a local file page.
+(function watchStatusFile(){
+  let lastText = JSON.stringify(window.STATUS_DATA);
+  function check(){
+    const el = document.createElement("script");
+    el.src = "status-data.js?v=" + Date.now();
+    el.onload = () => {
+      const nextText = JSON.stringify(window.STATUS_DATA);
+      el.remove();
+      if (nextText === lastText) return;
+      lastText = nextText;
+      window.update(window.STATUS_DATA);
+    };
+    document.body.appendChild(el);
+  }
+  setInterval(check, 15000);
+})();
+
+
+// Window reflow: when the window is resized, remeasure every marquee so text that newly
+// fits stops scrolling and text that newly overflows starts scrolling. Lightly debounced.
+(function remeasureOnResize(){
+  let t = null;
+  const again = () => { clearTimeout(t); t = setTimeout(() => { markOverflow(); }, 120); };
+  window.addEventListener("resize", again);
+  if (window.ResizeObserver) {
+    try { new ResizeObserver(again).observe(document.getElementById("panel")); } catch (e) {}
+  }
+})();
+
+function renderWarning(){
+  const box = document.getElementById("warn");
+  const st = window.APPROVAL_STATE || {pending:null};
+  const p = st.pending;
+  if (!p) { box.classList.remove("show"); return; }
+  box.classList.add("show");
+  document.getElementById("warn-who").textContent = p.bot || "";
+  document.getElementById("warn-action").textContent = p.action || "";
+  const btn = document.getElementById("expedite");
+  const count = document.getElementById("warn-count");
+  const hint = document.getElementById("warn-hint");
+  if (p.hardStop) {
+    count.textContent = "Hard stop. Not counting down.";
+    btn.disabled = true;
+    hint.textContent = "A hard stop is never skipped. Waiting for Fid.";
+    return;
+  }
+  if (p.vetoed) {
+    count.textContent = "Canceled by a typed no.";
+    btn.disabled = true;
+    hint.textContent = "The typed no was recorded for Chief of Staff. The relay to the acting bot is not built.";
+    return;
+  }
+  if (p.expedited) {
+    count.textContent = "Expedited by Fid.";
+    btn.disabled = true;
+    hint.textContent = "Recorded only. No action was run from this panel.";
+    return;
+  }
+  const left = Math.max(0, Math.ceil((new Date(p.ends) - new Date()) / 1000));
+  count.textContent = left > 0 ? left + "s" : "Countdown ended";
+  btn.disabled = true;
+  hint.textContent = "A typed \"no\" goes to Chief of Staff only. Expedite is Fid's alone and cannot be proven by a click here, so this button stays off.";
+}
+document.getElementById("expedite").addEventListener("click", () => {});
+renderWarning();
+// Tick once a second only while a countdown is showing. No network polling.
+if (window.APPROVAL_STATE && window.APPROVAL_STATE.pending && !window.APPROVAL_STATE.pending.hardStop) {
+  const tick = setInterval(() => {
+    renderWarning();
+    const p = window.APPROVAL_STATE && window.APPROVAL_STATE.pending;
+    if (!p || p.vetoed || p.expedited || new Date(p.ends) <= new Date()) clearInterval(tick);
+  }, 1000);
+}
+</script>
+</body>
+</html>
