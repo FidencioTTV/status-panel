@@ -1,0 +1,67 @@
+{
+  "_comment": "Copy this file to bots.config.json (gitignored) and fill in your own values. Placeholder values start with REPLACE_ and are ignored. Environment variables override these values: BOTS_CONFIG (config path), STATUS_PANEL_DIR, STATUS_AGENTS_DIR, STATUS_PROFILE_AGENTS_DIR, STATUS_SEARCH_INDEX.",
+  "panelDir": "",
+  "agentsDir": "REPLACE_WITH_CHAT_INDEX_AGENTS_DIR",
+  "profileAgentsDir": "REPLACE_WITH_AGENT_PROFILES_DIR",
+  "searchIndex": "REPLACE_WITH_CHAT_SEARCH_INDEX_DB",
+  "deepkeepLivePath": "",
+  "deepkeepMirror": "",
+  "approvalGateV4": "",
+  "approvalGateSilence": "",
+  "streamBots": [
+    {
+      "key": "cos",
+      "name": "Chief of Staff",
+      "agentId": "REPLACE_WITH_CHIEF_OF_STAFF_AGENT_ID"
+    },
+    {
+      "key": "gb",
+      "name": "Grok Bot",
+      "agentId": "REPLACE_WITH_GROK_BOT_AGENT_ID"
+    },
+    {
+      "key": "gs",
+      "name": "Game Studio",
+      "agentId": "REPLACE_WITH_GAME_STUDIO_AGENT_ID"
+    },
+    {
+      "key": "xsb",
+      "name": "XSB",
+      "agentId": "REPLACE_WITH_XSB_AGENT_ID"
+    },
+    {
+      "key": "ce",
+      "name": "Content Engine",
+      "agentId": "REPLACE_WITH_CONTENT_ENGINE_AGENT_ID"
+    }
+  ],
+  "queueOnlyBots": [
+    {
+      "key": "mr",
+      "name": "Mission Router",
+      "agentId": "REPLACE_WITH_MISSION_ROUTER_AGENT_ID"
+    },
+    {
+      "key": "egg",
+      "name": "dr eggbot",
+      "agentId": "REPLACE_WITH_DR_EGGBOT_AGENT_ID"
+    },
+    {
+      "key": "nae",
+      "name": "Nightly Audit Engineer",
+      "agentId": "REPLACE_WITH_NIGHTLY_AUDIT_ENGINEER_AGENT_ID"
+    },
+    {
+      "key": "el",
+      "name": "Engineering Lead",
+      "agentId": "REPLACE_WITH_ENGINEERING_LEAD_AGENT_ID"
+    }
+  ],
+  "personalKeywords": [
+    "personal",
+    "private",
+    "medical",
+    "billing",
+    "appointment"
+  ]
+}

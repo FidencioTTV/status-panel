@@ -1,0 +1,32 @@
+# Local bot ids and machine paths (copy bots.config.example.json)
+bots.config.json
+
+# Live data written by the panel tools
+missions.json
+status-data.js
+now-playing.js
+completions.json
+missions-*.txt
+missions-*.json
+missions-carried.json
+approval-state.local.js
+
+# Backups, logs, caches
+*.before-*
+*.bak
+*.log
+*.tmp
+__pycache__/
+*.pyc
+
+# Review-bridge secret config and action log
+review-bridge.secret.json
+*.secret.json
+review-actions-log.jsonl
+window-state.json
+
+# Native host build output and browser profile
+host/StatusPanelHost.exe
+*.exe
+*.pdb
+chrome-profile/

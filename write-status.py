@@ -1,32 +1,97 @@
 #!/usr/bin/env python3
 """Write status-data.js from the local chat search index.
 
-Reads /home/box/sand-data/search-index.db read-only. Does not wake a bot.
-Writes /workspace/status-panel/status-data.js only when a queue row changed.
+Reads the local chat search index (searchIndex in bots.config.json) read-only. Does not wake a bot.
+Writes status-data.js next to this script only when a queue row changed.
 One pass, then exit. No background loop.
 """
 import json
 import os
 import re
+
+# ---- Local bot configuration (public copy) ----
+# Bot agent ids and machine-specific paths are not stored in this file. They are read from
+# bots.config.json next to this script (gitignored), or from the file named by BOTS_CONFIG.
+# If bots.config.json is missing, bots.config.example.json is read; its REPLACE_WITH_...
+# placeholders count as "not set", so no bot ids are loaded until you fill in your own copy.
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def _load_bots_config():
+    candidates = [os.environ.get("BOTS_CONFIG"), os.path.join(HERE, "bots.config.json"),
+                  os.path.join(HERE, "bots.config.example.json")]
+    for path in candidates:
+        if path and os.path.isfile(path):
+            try:
+                with open(path, encoding="utf-8") as f:
+                    data = json.load(f)
+                if isinstance(data, dict):
+                    data["_loadedFrom"] = path
+                    return data
+            except (OSError, ValueError):
+                pass
+    return {}
+
+
+def _cfg_value(cfg, key, env=None):
+    if env and os.environ.get(env):
+        return os.environ[env]
+    v = cfg.get(key)
+    if not isinstance(v, str) or not v.strip() or v.strip().startswith("REPLACE_"):
+        return ""
+    return v.strip()
+
+
+def _cfg_bots(cfg, key):
+    out = []
+    for b in cfg.get(key) or []:
+        if not isinstance(b, dict):
+            continue
+        aid, name = str(b.get("agentId") or "").strip(), str(b.get("name") or "").strip()
+        if not aid or aid.startswith("REPLACE_") or not name:
+            continue
+        out.append((str(b.get("key") or "").strip(), name, aid))
+    return out
+
+
+BOTS_CONFIG = _load_bots_config()
+PANEL_DIR = _cfg_value(BOTS_CONFIG, "panelDir", "STATUS_PANEL_DIR") or HERE
 import sqlite3
 from datetime import datetime, timezone, timedelta
 
-INDEX = "/home/box/sand-data/search-index.db"
-OUT = "/workspace/status-panel/status-data.js"
-LEDGER = "/workspace/status-panel/completions.json"
+import base64
+import io
+
+AGENTS_DIR = _cfg_value(BOTS_CONFIG, "profileAgentsDir", "STATUS_PROFILE_AGENTS_DIR")
+
+
+def avatar_data_uri(agent_id):
+    path = os.path.join(AGENTS_DIR, agent_id, "avatar.png")
+    if not os.path.isfile(path):
+        return None
+    try:
+        from PIL import Image
+        with Image.open(path) as im:
+            im = im.convert("RGBA").resize((64, 64), Image.LANCZOS)
+            buf = io.BytesIO()
+            im.save(buf, format="WEBP", quality=82, method=4)
+        return "data:image/webp;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+    except Exception:
+        return None
+
+
+INDEX = _cfg_value(BOTS_CONFIG, "searchIndex", "STATUS_SEARCH_INDEX")
+OUT = os.path.join(PANEL_DIR, "status-data.js")
+LEDGER = os.path.join(PANEL_DIR, "completions.json")
 CT = timezone(timedelta(hours=-6))
 
-BOTS = [
-    ("cos", "Chief of Staff", "039b9829-ff81-46f9-b6af-7ad15806d382"),
-    ("gb", "Grok Bot", "1daeb1d2-f9d8-4b31-83de-7e5754224d24"),
-    ("gs", "Game Studio", "092f5b1a-1d94-4d0f-ba0e-074dc6b5b3b8"),
-    ("xsb", "XSB", "1d578ada-76ce-4360-9a79-0193cf6c50b0"),
-    ("ce", "Content Engine", "fd26db71-33ad-41b2-b4a5-a1ff290d4f90"),
-]
+BOTS = _cfg_bots(BOTS_CONFIG, "streamBots")
 # Work queue only. Not added to BOTS, so completion counting stays as it was.
-QUEUE_BOTS = BOTS + [
-    ("mr", "Mission Router", "f4f19ac1-7c9a-4d54-b39e-befa318bb105"),
-]
+QUEUE_BOTS = BOTS + _cfg_bots(BOTS_CONFIG, "queueOnlyBots")
+if not BOTS:
+    import sys
+    print("write-status.py: no bot ids loaded. Copy bots.config.example.json to bots.config.json "
+          "and fill in your agent ids (see README.md).", file=sys.stderr)
 
 WAITING = re.compile(
     r"waiting on you|waiting for fid|waits for fid|hasn't confirmed|haven't said yet|"
@@ -172,6 +237,7 @@ def row_key(row):
         "job": row.get("job"),
         "owner": row.get("owner"),
         "status": row.get("status"),
+        "avatar": row.get("avatar"),
         "since": row.get("since"),
         "detail": row.get("detail"),
     }
@@ -333,6 +399,9 @@ def main():
             "since": since,
             "detail": detail + " Source: local search index, latest message.",
         }
+        av = avatar_data_uri(aid)
+        if av:
+            row["avatar"] = av
         # Fid asked to clear Content Engine's finished-title line.
         # Keep the row idle, but do not show "Last job finished: The title is set."
         # This runs on every writer pass, so the line does not come back.

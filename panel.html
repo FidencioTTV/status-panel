@@ -1,628 +1,896 @@
-<!doctype html>
-<html lang="en">
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<title>Status Panel</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#12151C">
+<meta name="color-scheme" content="dark">
+<title>twitch.tv/fidencio — Status Panel</title>
 <style>
-  /* Matched to the Grok Bot desktop app look: near-black surfaces, soft gray cards,
-     rounded pills, muted gray secondary text, small round colored bot avatars. */
   :root{
-    --bg:#151515; --panel:#151515; --main:#1c1c1c; --row:#242424; --rowhover:#2b2b2b;
-    --line:#2a2a2a; --pill:#2e2e2e;
-    --text:#ececec; --muted:#8a8a8a; --faint:#6f6f6f;
-    --green:#3ecf8e; --amber:#f2b33d; --red:#ef5b5b;
+    --bg:#F3F4F7; --card:#FFFFFF; --card2:#F8F9FB; --ink:#111827; --ink2:#4B5563; --muted:#8A93A3;
+    --line:#E8EAF0; --line2:#EEF0F4; --grid:#E3E6ED; --blue:#2563EB; --blueSoft:#EAF0FE; --blueInk:#1D4ED8;
+    --trunk:#1F2937; --shadow:0 1px 2px rgba(16,24,40,.04), 0 12px 32px -12px rgba(16,24,40,.14);
+    --pop:#FFFFFF; --red:#E11D48; --hover:#F5F7FB; --amber:#D97706; --green:#16A34A;
+  }
+  html[data-theme="dark"]{
+    --bg:#0B0D12; --card:#12151C; --card2:#171B24; --ink:#F3F4F6; --ink2:#C3C9D4; --muted:#8B94A6;
+    --line:#232836; --line2:#1D2230; --grid:#232838; --blue:#3B82F6; --blueSoft:#172554; --blueInk:#93C5FD;
+    --trunk:#E5E7EB; --shadow:0 1px 2px rgba(0,0,0,.4), 0 16px 40px -16px rgba(0,0,0,.7);
+    --pop:#1A1F2B; --red:#FB7185; --hover:#1A1F2B; --amber:#FBBF24; --green:#34D399;
   }
   *{box-sizing:border-box}
-  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
-    font:13px/1.4 -apple-system,"Segoe UI",Inter,system-ui,sans-serif}
-  .panel{width:100%;max-width:100%;min-width:0;height:100vh;display:flex;flex-direction:column;background:var(--panel)}
-  header{display:flex;align-items:center;gap:8px;padding:12px 14px 10px}
-  .logo{width:22px;height:22px;border-radius:50%;background:#5fd3c4;flex:none}
-  header h1{font-size:14px;margin:0;font-weight:600;flex:1}
-  .sample{font-size:10px;color:var(--muted);background:var(--pill);border-radius:999px;padding:2px 8px}
-  .badge{position:relative;min-width:22px;height:22px;border-radius:999px;background:var(--red);
-    color:#fff;font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center;padding:0 7px}
-  .badge.pulse::after{content:"";position:absolute;inset:-4px;border-radius:999px;border:2px solid var(--red);
-    animation:pulse 1.6s ease-out infinite}
-  @keyframes pulse{0%{transform:scale(.8);opacity:.9}100%{transform:scale(1.35);opacity:0}}
-  section{padding:8px 10px}
-  h2{font-size:12px;color:var(--muted);margin:2px 6px 8px;font-weight:500}
-  .queue{flex:1 1 auto;overflow-y:auto}
-  .legend{display:flex;gap:6px;margin:0 4px 8px}
-  .legend span{font-size:11px;color:#cfcfcf;background:var(--pill);border-radius:999px;padding:2px 9px}
-  .legend span::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;vertical-align:1px}
-  .legend .g::before{background:var(--green)} .legend .a::before{background:var(--amber)} .legend .r::before{background:var(--red)}
-  .legend .i::before{background:#4a90f5} .legend .u::before{background:#4a4a4a}
-  /* Rows styled like the app's bot list: round avatar, bold name, muted second line, time on the right */
-  .row{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:center;
-    border-radius:12px;padding:8px 10px;cursor:pointer}
-  .row:hover{background:var(--row)}
-  .avatar{position:relative;width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;
-    font-weight:700;font-size:13px;color:#141414}
-  .in-progress .avatar{background:#3ecf8e !important}
-  .blocked .avatar{background:#f2c230 !important}
-  .waiting .avatar{background:#ff5a36 !important}
-  .idle .avatar{background:#4a90f5 !important}
-  .unknown .avatar{background:#4a4a4a !important}
-  .job{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .owner{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .age{color:var(--faint);font-size:12px;white-space:nowrap;text-align:right;align-self:start;padding-top:1px}
-  .card{background:var(--main);border:1px solid var(--line);border-radius:14px;margin:4px 10px;padding:10px 12px}
-  .strip{flex:none}
-  .spend{display:grid;grid-template-columns:92px 1fr 52px;gap:8px;align-items:center;margin-bottom:6px;font-size:12px}
-  .spend:last-child{margin-bottom:0}
-  .bar{height:6px;background:var(--pill);border-radius:999px;overflow:hidden}
-  .bar i{display:block;height:100%;border-radius:999px;background:#cfcfcf}
-  .spend b{font-weight:500;text-align:right;color:var(--muted)}
-  .feed{flex:0 0 180px;overflow-y:auto}
-  .ev{display:grid;grid-template-columns:58px 1fr;gap:8px;padding:5px 0;font-size:12px}
-  .ev time{color:var(--faint);font-variant-numeric:tabular-nums}
-  .ev span{color:#d6d6d6}
-  .detail{position:absolute;inset:0;background:var(--panel);display:none;flex-direction:column;padding:12px 14px}
-  .detail.open{display:flex}
-  .panel{position:relative}
-  .back{align-self:flex-start;background:var(--pill);color:var(--text);border:0;border-radius:999px;padding:4px 12px;font:inherit;font-size:12px;cursor:pointer;margin-bottom:12px}
-  .detail h3{margin:0 0 4px;font-size:15px}
-  .detail .meta{color:var(--muted);font-size:12px;margin-bottom:10px}
-  .detail .body{white-space:pre-line;background:var(--main);border:1px solid var(--line);border-radius:14px;padding:10px 12px;font-size:12.5px;color:#d6d6d6}
-  .detail .note{margin-top:auto;color:var(--faint);font-size:10px}
-  footer{padding:8px 16px 10px;color:var(--faint);font-size:10px}
-
-  .warn{display:none;margin:4px 10px;padding:10px 12px;border:1px solid #5a4520;border-radius:14px;background:#241c10}
-  .warn.show{display:block}
-  .warn h2{margin:0 0 6px;color:#f2b33d}
-  .warn .who{font-weight:600}
-  .warn .count{font-variant-numeric:tabular-nums;color:#f2b33d;font-size:18px;font-weight:700;margin:6px 0}
-  .warn .hint{color:var(--muted);font-size:11px;margin-top:6px}
-  .warn button{margin-top:8px;background:var(--pill);color:var(--text);border:0;border-radius:999px;padding:4px 12px;font:inherit;font-size:12px;cursor:pointer}
-  .warn button:disabled{opacity:.45;cursor:not-allowed}
-
-
-  /* Last-change timestamp sits in the existing footer corner. */
-  footer{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
-  #last-change{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
-  #spend-note{white-space:normal;overflow:visible;text-overflow:clip;margin:2px 0 8px}
-  /* Visual flash when a bot newly becomes waiting. Does not recolor bubbles. */
-  .panel.wait-flash{animation:waitflash 1.2s ease-out 1}
-  @keyframes waitflash{
-    0%{box-shadow:inset 0 0 0 0 rgba(255,90,54,0)}
-    25%{box-shadow:inset 0 0 0 3px rgba(255,90,54,.95)}
-    100%{box-shadow:inset 0 0 0 0 rgba(255,90,54,0)}
+  html,body{margin:0;height:100%}
+  body{
+    font-family:Inter, "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    background:var(--bg); color:var(--ink); font-size:14px; -webkit-font-smoothing:antialiased;
+    background-image:radial-gradient(var(--grid) 1px, transparent 1.2px); background-size:18px 18px;
+    padding:0; overflow:hidden;
+    background-image:none; background:var(--card);  /* flush: no dotted outer canvas gutter */
+  }
+  /* flush edge-to-edge card: fills the viewport; Windows 11's own rounded window corners shape it */
+  .app{position:relative; height:100vh; width:100vw; max-width:100%; margin:0; background:var(--card); border:0; border-radius:0; box-shadow:none; display:flex; flex-direction:column; overflow:hidden; transition:max-width .42s cubic-bezier(.22,.8,.3,1)}
+  .app.folded{max-width:1180px}
+  /* header */
+  header{display:flex; align-items:center; justify-content:space-between; gap:14px; padding:12px 22px; border-bottom:1px solid var(--line); flex:none}
+  .brand{display:flex; align-items:center; gap:12px; flex:none}
+  .logo{width:34px;height:34px;border-radius:10px;background:#9146FF;display:grid;place-items:center;box-shadow:0 4px 10px -4px rgba(145,70,255,.65), inset 0 0 0 1px rgba(255,255,255,.14)}
+  html[data-theme="light"] .logo{box-shadow:0 4px 10px -4px rgba(145,70,255,.55)}
+  .logo svg{width:20px;height:20px}
+  h1{font-size:17px; margin:0; font-weight:700; letter-spacing:-.01em; white-space:nowrap}
+  .sub{font-size:12.5px; color:var(--muted); margin-top:1px; white-space:nowrap}
+  .hright{display:flex; align-items:center; gap:12px; min-width:0}
+  /* Spotify Now Playing pill: same contract and look as live panel.html (blank when paused or empty) */
+  .now-playing{
+    display:none; align-items:center; gap:7px; min-width:0; flex:0 1 auto; max-width:340px;
+    padding:5px 13px 5px 10px; border-radius:999px;
+    background:rgba(29,185,84,.14); border:1px solid rgba(29,185,84,.4);
+    color:#e6f9ed; font-size:14px; font-weight:600; line-height:1.2;
+  }
+  html[data-theme="light"] .now-playing{color:#14532d; background:rgba(29,185,84,.12)}
+  .now-playing.show{display:inline-flex}
+  .app.folded .now-playing.show{flex:none}  /* keep the full track text in the folded header next to the mode badge */
+  @media (max-width: 1100px){ .app.folded .now-playing.show{flex:0 1 auto} }
+  .np-note{color:#1db954; font-size:15px; line-height:1; flex:none}
+  .np-track{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .cluster{display:flex; align-items:center; gap:10px; padding:5px 12px 5px 8px; border:1px solid var(--line); border-radius:999px; background:var(--card2); flex:none}
+  .avs{display:flex}
+  .avs .av{width:26px;height:26px;margin-left:-7px;border:2px solid var(--card);position:relative}
+  .avs .av:first-child{margin-left:0}
+  .av{border-radius:50%; overflow:visible; flex:none; background:#1c2333; display:inline-block; position:relative}
+  .av img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
+  .av .ini{width:100%;height:100%;border-radius:50%;display:grid;place-items:center;font-size:10px;font-weight:700;color:#fff}
+  .av .dot{position:absolute; right:-2px; bottom:-2px; width:9px; height:9px; border-radius:50%; border:2px solid var(--card); background:#94A3B8}
+  .av.working .dot{background:#22C55E}
+  .av.waiting .dot{background:#F59E0B}
+  .av.blocked .dot{background:#F2C230}
+  .av.idle .dot{background:#4A90F5}
+  .cluster .lbl{font-size:13px; color:var(--ink2); font-weight:500; white-space:nowrap}
+  .cluster .lbl b{color:var(--ink); font-weight:650}
+  .toggle{display:flex; border:1px solid var(--line); border-radius:999px; padding:3px; background:var(--card2); flex:none}
+  .toggle button{border:0; background:transparent; color:var(--muted); font:inherit; font-size:12.5px; font-weight:600; padding:5px 11px; border-radius:999px; cursor:pointer}
+  .toggle button.on{background:var(--card); color:var(--ink); box-shadow:0 1px 2px rgba(16,24,40,.25)}
+  .toggle button:focus-visible{outline:2px solid var(--blueInk); outline-offset:1px}
+  html[data-theme="dark"] .toggle button.on{background:#232938}
+  /* weekly usage strip */
+  .usage{display:flex; align-items:center; gap:12px; padding:8px 22px; border-bottom:1px solid var(--line); flex:none; min-height:40px; background:var(--card)}
+  .usage .ut{font-size:12px; font-weight:650; color:var(--ink2); white-space:nowrap}
+  .usage .ubar{display:flex; height:10px; border-radius:999px; overflow:hidden; flex:0 1 150px; min-width:70px; background:var(--card2); gap:2px}
+  .usage .ubar i{display:block; height:100%}
+  .usage .ukeys{display:flex; gap:10px; flex-wrap:nowrap; overflow:hidden; flex:none}
+  .usage .uk{display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--ink2); white-space:nowrap}
+  .usage .uk i{width:8px;height:8px;border-radius:50%; display:inline-block}
+  .usage .uk b{color:var(--ink); font-weight:650}
+  .usage .unote{display:none; font-size:11.5px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .usage .stats{display:flex; gap:6px; margin-left:auto; flex:none}
+  .usage .stat{font-size:12px; color:var(--ink2); border:1px solid var(--line); border-radius:999px; padding:2px 9px; white-space:nowrap; background:var(--card2)}
+  .usage .stat b{color:var(--ink); font-weight:700; margin-left:3px}
+  .usage .stat.wait b{color:var(--amber)}
+  /* body */
+  main{flex:1; display:flex; min-height:0; position:relative}
+  .mapcol{position:relative; border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0; flex:0 0 56%; width:56%; overflow:hidden; transition:flex-basis .42s cubic-bezier(.22,.8,.3,1), width .42s cubic-bezier(.22,.8,.3,1), opacity .3s}
+  .app.folded .mapcol{flex-basis:0; width:0; opacity:0; border-right-color:transparent}
+  .legend{display:flex; align-items:center; gap:4px; padding:0 12px 0 14px; height:46px; flex:none; flex-wrap:nowrap; overflow:hidden; min-width:560px}
+  .legend .lt{font-size:12px; font-weight:650; color:var(--ink2); margin-right:4px; display:flex; align-items:center; gap:6px; white-space:nowrap}
+  .legend .lt .trunksw{display:inline-block; width:3px; height:13px; background:var(--trunk); border-radius:2px}
+  .pill{display:inline-flex; align-items:center; gap:5px; font-size:11.5px; font-weight:550; color:var(--ink2); border:1px solid var(--line); border-radius:999px; padding:3px 7px 3px 6px; white-space:nowrap; background:var(--card)}
+  .pill i{width:8px;height:8px;border-radius:50%; display:inline-block}
+  .mapwrap{position:relative; flex:1; min-height:0; min-width:560px}
+  svg.map{position:absolute; inset:0; width:100%; height:100%; overflow:hidden}
+  .side{display:flex; flex-direction:column; min-height:0; position:relative; flex:1 1 auto; min-width:0}
+  .sideScroll{flex:1; overflow-y:auto; min-height:0; scrollbar-width:thin; display:flex; flex-direction:column}
+  .qhead, .fhead{display:flex; align-items:center; gap:8px; padding:0 20px 0 26px; height:46px; font-size:14px; font-weight:650; flex:none}
+  .fhead .hint{font-size:12px; color:var(--muted); font-weight:500; margin-left:auto}
+  .count{font-size:12px; font-weight:700; color:var(--blueInk); background:var(--blueSoft); border-radius:999px; padding:1px 8px}
+  .qrow{display:flex; align-items:center; gap:12px; padding:0 20px 0 26px; position:relative; height:43px; flex:none}
+  .qrow .qt{flex:1; min-width:0}
+  .qrow .t1{font-size:14px}
+  .qrow .t2, .frow .t2{margin-top:2px}
+  .t1{font-size:14.5px; font-weight:600; letter-spacing:-.005em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .t2{font-size:12.5px; color:var(--muted); margin-top:3px; display:flex; align-items:center; gap:6px; white-space:nowrap; overflow:hidden}
+  .t2 > span:last-child{min-width:0; overflow:hidden; text-overflow:ellipsis}
+  .when-short{display:none}
+  .t2 > span:last-child:has(.when-short){flex:none}
+  .tag{font-size:11.5px; font-weight:600; padding:1px 7px; border-radius:6px; white-space:nowrap}
+  .tk{font-family:"Geist Mono", ui-monospace, Menlo, monospace; font-size:11.5px; color:var(--muted); font-weight:500}
+  .btn{border:0; font:inherit; cursor:pointer; border-radius:9px; font-weight:600; white-space:nowrap; flex:none}
+  .review{background:var(--blue); color:#fff; font-size:12.5px; padding:6px 14px; box-shadow:0 1px 2px rgba(37,99,235,.35), 0 4px 10px -6px rgba(37,99,235,.6); flex:none}
+  .review:hover{filter:brightness(1.06)}
+  .review.open{background:var(--blueSoft); color:var(--blueInk); box-shadow:none}
+  .feed{flex:none}
+  .frow{display:flex; align-items:center; gap:12px; padding:0 20px 0 26px; cursor:default; height:43px; transition:background .12s}
+  .frow.hl{background:var(--hover)}
+  .frow .ft{flex:1; min-width:0}
+  .frow .t1{font-size:14px}
+  .st{display:inline-flex; align-items:center; gap:5px; font-size:12.5px; font-weight:600; white-space:nowrap; min-width:84px; justify-content:flex-end}
+  .st svg{width:14px;height:14px}
+  .st.Installed{color:#059669} .st.Verified{color:#0D9488} .st.Drafted{color:#7C3AED} .st.Waiting{color:#D97706} .st.Revised{color:#E11D48} .st.Open{color:#2563EB} .st.Blocked{color:#B45309}
+  html[data-theme="dark"] .st.Installed{color:#34D399} html[data-theme="dark"] .st.Verified{color:#2DD4BF} html[data-theme="dark"] .st.Drafted{color:#A78BFA} html[data-theme="dark"] .st.Waiting{color:#FBBF24} html[data-theme="dark"] .st.Revised{color:#FB7185} html[data-theme="dark"] .st.Open{color:#60A5FA} html[data-theme="dark"] .st.Blocked{color:#FCD34D}
+  .empty{padding:10px 26px; color:var(--muted); font-size:13px}
+  /* pull-out arrow handle */
+  .handle{position:absolute; z-index:25; top:50%; left:0; width:26px; height:64px; margin-top:-32px; border:1px solid var(--line); border-left:0; border-radius:0 12px 12px 0; background:var(--blue); color:#fff; display:grid; place-items:center; cursor:pointer; box-shadow:0 4px 14px -4px rgba(37,99,235,.7); padding:0; transition:left .42s cubic-bezier(.22,.8,.3,1), background .15s}
+  .handle:hover{filter:brightness(1.1)}
+  .handle:focus-visible{outline:2px solid var(--blueInk); outline-offset:2px}
+  .handle svg{width:16px;height:16px; transition:transform .42s cubic-bezier(.22,.8,.3,1)}
+  .app:not(.folded) .handle{left:56%; margin-left:-13px; border:1px solid var(--line); border-radius:12px; width:26px}
+  .app:not(.folded) .handle svg{transform:rotate(180deg)}
+  /* review card */
+  .rc{margin:2px 20px 10px 26px; border:1px solid var(--line); border-radius:14px; background:var(--card); box-shadow:0 10px 28px -14px rgba(0,0,0,.45); overflow:hidden; flex:none}
+  .rc .rh{display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 14px; border-bottom:1px solid var(--line2); background:var(--card2)}
+  .rc .rh .t1{font-size:14.5px; white-space:normal}
+  .pv{font-size:11px; font-weight:650; color:var(--muted); border:1px dashed var(--line); padding:2px 7px; border-radius:6px; text-transform:uppercase; letter-spacing:.04em; white-space:nowrap}
+  .rc .rb{padding:10px 14px 12px 14px; display:grid; grid-template-columns:92px 1fr; row-gap:8px; column-gap:10px; font-size:13px}
+  .rc .k{color:var(--muted); font-weight:550}
+  .rc .v{color:var(--ink); min-width:0; overflow-wrap:anywhere}
+  .rc code{font-family:"Geist Mono", ui-monospace, Menlo, monospace; font-size:12.5px; background:var(--card2); border:1px solid var(--line); padding:1px 6px; border-radius:6px}
+  .rc .ra{display:flex; justify-content:flex-end; align-items:center; gap:8px; padding:0 14px 12px 14px}
+  .rc .ro{margin-right:auto; font-size:12.5px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .accept{background:var(--blue); color:#fff; padding:8px 16px; font-size:13px}
+  .sendback{background:transparent; color:var(--red); border:1px solid var(--red); padding:7px 14px; font-size:13px}
+  .cancel{background:transparent; color:var(--ink2); padding:8px 10px; font-size:13px}
+  .accept:disabled, .sendback:disabled{opacity:.45; cursor:not-allowed; filter:grayscale(.3)}
+  /* popover */
+  .pop{position:absolute; z-index:20; width:312px; background:var(--pop); border:1px solid var(--line); border-radius:14px; box-shadow:0 2px 6px rgba(16,24,40,.06), 0 18px 40px -12px rgba(16,24,40,.28); padding:13px 14px 12px 14px; pointer-events:none; opacity:0; transform:translateY(3px)}
+  .pop.show{opacity:1; transform:none}
+  .pop .ph{display:flex; align-items:center; gap:10px}
+  .pop .ph .av{width:34px;height:34px}
+  .pop .pt{font-size:14.5px; font-weight:650; line-height:1.25}
+  .pop .pm{font-size:12.5px; color:var(--muted); margin-top:2px}
+  .pop .pd{font-size:13px; color:var(--ink2); margin-top:10px; line-height:1.45; padding-top:9px; border-top:1px solid var(--line2); overflow-wrap:anywhere}
+  .pop .pf{display:flex; align-items:center; justify-content:space-between; margin-top:10px; gap:8px}
+  .pop .chip{font-family:"Geist Mono", ui-monospace, Menlo, monospace; font-size:12px; background:var(--card2); border:1px solid var(--line); border-radius:6px; padding:2px 7px; color:var(--ink2)}
+  .sp{display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:650; padding:2px 8px; border-radius:999px; background:var(--card2); color:var(--ink2); border:1px solid var(--line)}
+  .feednote{padding:6px 20px 12px 26px; font-size:11.5px; color:var(--muted)}
+  .stale{position:absolute; right:22px; bottom:8px; font-size:11px; color:var(--amber); display:none}
+  .stale.show{display:block}
+  /* short / narrow windows (OBS resize) */
+  @media (max-height: 760px){
+    header{padding:8px 18px}
+    .usage{padding:6px 18px; min-height:34px}
+    .qrow, .frow{height:42px}
+    .qhead, .fhead, .legend{height:40px}
+  }
+  @media (max-width: 1100px){
+    .usage .unote{display:none}
+    .cluster .lbl{display:none}
+    .now-playing{max-width:240px}
+  }
+  /* compact folded window (380px app window on the second monitor) */
+  @media (max-width: 620px){
+    header{flex-wrap:wrap; gap:8px 10px; padding:10px 14px 10px 16px}
+    .brand{flex:1 1 auto; min-width:0}
+    .brand h1{font-size:16px}
+    .brand .sub{font-size:11.5px; overflow:hidden; text-overflow:ellipsis; max-width:100%}
+    .hright{flex:1 1 100%; justify-content:flex-start; gap:8px; min-width:0}
+    .cluster{display:none}                 /* 9 avatars move out of the way; they stay in the Live Map */
+    .now-playing{max-width:none; flex:1 1 auto; min-width:0; font-size:13px; padding:5px 11px 5px 9px}
+    .app.folded .now-playing.show{flex:1 1 auto}
+    .toggle{margin-left:auto}
+    .toggle button{font-size:11.5px; padding:4px 7px}
+    .usage{padding:7px 14px 7px 16px; gap:6px 8px; flex-wrap:wrap; row-gap:6px}
+    .usage .ubar{flex:1 1 56px; min-width:48px}
+    .usage .ukeys .uk:nth-child(n+2){display:none}
+    .usage .stats{margin-left:0}
+    .usage .stats .stat{padding:2px 7px; font-size:11.5px}
+    .qhead, .fhead{padding:0 14px 0 34px}
+    .qrow, .frow{padding:0 12px 0 34px; gap:8px}
+    .fhead .hint{display:none}
+    .when-full{display:none}
+    .when-verb{display:none}
+    .when-short{display:inline}
+    .t2 > span:last-child{overflow:visible; text-overflow:clip; flex:none}
+    .rc{margin:2px 12px 10px 34px}
+    .feednote{padding:6px 14px 12px 34px}
+    .handle{width:22px}
+  }
+  @media (prefers-reduced-motion: reduce){
+    .app, .mapcol, .handle, .handle svg{transition:none}
   }
 
-
-  /* One-direction loop for text that does not fit. CSS animation only.
-     Text that fits is not given the overflowing class, so it stays still. */
-  .row > div { min-width: 0; }
-  .marquee { display: block; overflow: hidden; white-space: nowrap; text-overflow: clip; max-width: 100%; }
-  .marquee > span { display: inline-block; white-space: nowrap; }
-  .marquee.overflowing > span {
-    padding-right: 48px;
-    animation: loopone var(--dur, 16s) linear infinite;
-  }
-  @keyframes loopone {
-    from { transform: translateX(0); }
-    to { transform: translateX(-100%); }
-  }
-  .ev span.marquee { min-width: 0; }
-
-  .done-today{margin:0 10px 4px;padding:8px 12px;background:var(--main);border:1px solid var(--line);border-radius:14px;display:flex;align-items:baseline;gap:8px}
-  .done-today b{font-size:18px;font-weight:700}
-  .done-today .note{color:var(--muted);font-size:11px}
-  /* Missions: open missions and missions completed today. Display only. */
-  .missions{margin:0 10px 4px;padding:8px 12px;background:var(--main);border:1px solid var(--line);border-radius:14px}
-  .missions h2{margin:2px 0 6px}
-  .missions .m{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:baseline;padding:3px 0;font-size:12px}
-  .missions .mt{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .missions .mo{color:var(--muted);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .missions .ms{font-size:11px;white-space:nowrap;text-align:right}
-  .missions .ms.blocked{color:#f2c230} .missions .ms.waiting{color:#ff5a36} .missions .ms.paused{color:var(--muted)}
-  .missions .hp{color:#f2b33d;font-size:10px;margin-right:4px}
-  .missions .empty{color:var(--faint);font-size:11px;padding:2px 0}
-  .missions .sub{margin-top:6px;border-top:1px solid var(--line);padding-top:4px}
-  /* Edge fix: a long mission title must not widen its grid column past the card.
-     Without this the title and the state/time on the right ran past the panel edge,
-     and the title's marquee never saw itself as overflowing. */
-  .missions{flex-shrink:0}
-  .missions .m{grid-template-columns:minmax(0,1fr) auto}
-  .missions .m > div{min-width:0}
-  .done-today .note{min-width:0;overflow:hidden}
-
-  /* Hide scrollbar visuals only. Overflow stays scrollable by wheel, touch, and keys. */
-  *{scrollbar-width:none;-ms-overflow-style:none}
-  *::-webkit-scrollbar{width:0;height:0;display:none}
-
-  /* Condensed bottom cards, five agent rows kept visible, scrollable completed list. */
-  .strip.card{padding:6px 12px 7px}
-  .strip h2{margin:0 0 2px}
-  #spend-note{margin:0 0 4px;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .strip .spend{margin-bottom:3px;font-size:11px}
-  .strip .bar{height:4px}
-  .feed.card{flex:0 0 auto;padding:6px 12px 6px;overflow:hidden}
-  .feed h2{margin:0 0 2px}
-  .feed .ev{padding:2px 0;font-size:11px}
-  .queue{flex:0 0 auto}
-  .missions{flex:0 1 auto;min-height:0;display:flex;flex-direction:column}
-  #mission-open{flex:0 1 auto;min-height:0;overflow-y:auto}
-  .missions .sub{flex:0 1 auto;min-height:0;display:flex;flex-direction:column}
-  .done-list{max-height:84px;overflow-y:auto;overflow-x:hidden}
-  #mission-open{flex-shrink:0}
-  #mission-open .m{cursor:pointer}
-  .done-list .m{cursor:pointer;border-radius:8px;padding:3px 4px}
-  .done-list .m:hover{background:var(--row)}
-  /* Mission rows on one line (title, owner, state/time) to leave room for the five agent rows. */
-  .missions .m{grid-template-columns:minmax(0,1fr) auto auto;padding:2px 4px}
-  .missions .m > div{display:flex;align-items:baseline;gap:6px;min-width:0}
-  .missions .mt{flex:0 1 auto;min-width:0}
-  .missions .mo{flex:none;max-width:40%}
-  .missions{padding:6px 12px}
-  .missions h2{margin:1px 0 3px}
-  .missions .sub{margin-top:4px;padding-top:3px}
-  /* When mission lists outgrow the space above the five agent rows, the missions card scrolls instead of spilling over the queue. */
-  .missions{overflow-x:hidden;overflow-y:auto}
-  /* A little more room for the mission lists: tighter queue heading, feed limited to about three lines. */
-  .queue h2{margin-bottom:4px}
-  .feed .ev:nth-child(n+4){display:none}
-  .missions .tk{color:var(--muted);font-weight:600;font-size:11px;margin-right:5px}
-  /* Static ticket numbers: the ticket sits outside the title's marquee, so it stays still
-     while the title (and HIGH badge) keep the one-direction loop. */
-  .missions .mh{display:flex;align-items:baseline;flex:0 1 auto;min-width:0}
-  .missions .mh > .tk{flex:none;margin-right:5px}
-  .missions .mh > .mt{flex:0 1 auto;min-width:0}
-
-  /* Window reflow (Dec 23, 7:19 PM CT approval): the panel fills the window width and height,
-     so sections use whatever width the window has. Layout only; no zoom or scaling. */
-  html,body{overflow:hidden}
-  .panel > *{max-width:100%}
-  header{min-width:0;flex-wrap:wrap}
-  header h1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  /* Tight rows wrap onto a second line when the window is narrow. */
-  @media (max-width: 339px){ .legend{flex-wrap:wrap;row-gap:4px} }
-  .done-today{flex-wrap:wrap;min-width:0}
-  footer{flex-wrap:wrap}
-  #foot-text{min-width:0}
-  .strip .spend{grid-template-columns:minmax(0,92px) minmax(0,1fr) auto}
-  .strip .spend > span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  /* Shorter windows: the missions card (already scrollable) and then the live feed give up
-     height before the five agent rows do, so the queue is not covered. */
-  .missions{flex-shrink:1}
-  #mission-open{min-height:0;overflow-y:auto}
-  /* Keep the Completed today list from collapsing to zero height; the missions card scrolls instead. */
-  .done-list{min-height:0;flex-shrink:0}
-  .feed.card{flex-shrink:1;min-height:0;overflow-y:auto}
-  .queue{flex-shrink:0}
-  @media (max-height: 820px){
-    .done-list{max-height:63px}
-  }
-  @media (max-height: 700px){
-    header{padding:8px 14px 6px}
-    .done-today{padding:5px 12px}
-    .feed .ev:nth-child(n+3){display:none}
-    .done-list{max-height:42px}
-  }
-  @media (max-height: 600px){
-    .feed .ev:nth-child(n+2){display:none}
-  }
-  /* Worker-name overlap fix (Dec 23, 7:37 PM CT approval): on open mission rows the owner/worker
-     cell is its own grid column, so it always sits beside the title with a gap and never over it.
-     A long worker name is capped and clipped inside its own cell. Completed rows are unchanged. */
-  #mission-open .m{grid-template-columns:minmax(0,1fr) minmax(0,auto) auto;column-gap:8px}
-  #mission-open .m > .mh{min-width:0;overflow:hidden}
-  #mission-open .m > .mo{flex:none;min-width:0;max-width:96px;overflow:hidden;text-overflow:ellipsis}
-  #mission-open .m > .mo > span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
-  #mission-open .m > .mo > span.dup{display:none}
-  #mission-open .m > .mo.overflowing > span{padding-right:0;animation:none}
-  /* Independent mission scrolling (Dec 23, 7:38 PM CT approval): the open missions list and the
-     Completed today list each scroll vertically on their own inside the missions card. The
-     "Open missions" and "Completed today" headers sit outside the scrolling lists, so they stay
-     still. The card itself no longer scrolls. Sideways title marquees are unchanged. */
-  .missions{overflow-y:hidden}
-  .missions > h2{flex:none}
-  #mission-open{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden}
-  .missions .sub{flex:0 0 auto;min-height:0;overflow:hidden}
-  .missions .sub > h2{flex:none}
-  .done-list{flex:1 1 auto;min-height:0;max-height:44px;overflow-y:auto;overflow-x:hidden}
-  /* Five-row windows (Dec 23, 7:40 PM CT approval): when a section has at least five missions,
-     its list is exactly five rows tall and scrolls on its own to reach the rest. With fewer than
-     five, the list is only as tall as the rows it has. Headers stay outside the lists. */
-  .missions{flex:0 0 auto}
-  #mission-open{flex:0 0 auto;max-height:104px}
-  .missions .sub{flex:0 0 auto}
-  .done-list{flex:0 0 auto;max-height:104px}
-  /* Overflow mark (Dec 23, 7:57 PM CT approval): a small fixed "Overflow" tag on an open mission
-     row as soon as the mission is marked for overflow, before any worker is assigned. It sits
-     between the ticket and the title, outside the scrolling title, so it stays visible. The
-     owner column is unchanged. Completed rows are unchanged. */
-  .missions .ovf{flex:none;font-size:10px;font-weight:600;line-height:14px;color:#f2b33d;border:1px solid #f2b33d;border-radius:6px;padding:0 4px;margin-right:5px;white-space:nowrap}
-  /* Audit item 2 (copy only, Dec 24 2026): restore M-9's short-window reflow. M-17's five-row rules
-     above (.missions{flex:0 0 auto}, .done-list{flex:0 0 auto;max-height:104px}) came later and
-     overrode M-9's shorter-window rules. These repeats come after them, so on windows shorter than
-     820px the missions card and its lists can shrink again and the completed list is capped, and
-     the lower cards are not clipped. Tall windows keep the five-row layout. */
-  @media (max-height: 820px){
-    .missions{flex:0 1 auto;min-height:76px;overflow:hidden}
-    .missions > h2{flex:none}
-    #mission-open{flex:0 1 auto;min-height:21px;overflow-y:auto}
-    .missions .sub{flex:0 1 auto;min-height:0;overflow:hidden}
-    .missions .sub > h2{flex:none}
-    .done-list{flex:0 1 auto;min-height:21px;max-height:63px}
-  }
-  @media (max-height: 700px){
-    .done-list{max-height:42px}
-  }
-  /* Audit item 5 (copy only, Dec 24 2026): apply M-15's worker-name clipping fix to completed
-     mission rows (#mission-done). The worker name gets its own grid column, is capped, and ends
-     in an ellipsis instead of running into the title or the time on narrow widths. */
-  #mission-done .m > div:first-child{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);column-gap:8px;align-items:baseline;min-width:0;overflow:hidden}
-  #mission-done .m .mh{min-width:0;overflow:hidden}
-  #mission-done .m .mo{flex:none;min-width:0;max-width:96px;overflow:hidden;text-overflow:ellipsis}
-  #mission-done .m .mo > span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
-  #mission-done .m .mo > span.dup{display:none}
-  #mission-done .m .mo.overflowing > span{padding-right:0;animation:none}
+  /* review actions (localhost interactive mode) */
+  .modebadge{font-size:11.5px; font-weight:650; padding:3px 9px; border-radius:999px; border:1px solid var(--line); color:var(--muted); background:var(--card2); white-space:nowrap}
+  .modebadge{display:none}  /* header stays identical to eb0e3342; the Review card itself shows Local review / Read-only */
+  .modebadge.live{color:#34D399; border-color:rgba(52,211,153,.45); background:rgba(52,211,153,.10)}
+  html[data-theme="light"] .modebadge.live{color:#047857}
+  .rc .pv.live{color:var(--blueInk); border-style:solid; border-color:var(--blue)}
+  .rc .ra{flex-wrap:wrap}
+  .rc .ra .ro.ok{color:#34D399; font-weight:650}
+  html[data-theme="light"] .rc .ra .ro.ok{color:#047857}
+  .rc .ra .ro.bad{color:var(--red); font-weight:600}
+  .pill-ok{display:inline-flex; align-items:center; gap:6px; font-size:12.5px; font-weight:700; padding:5px 12px; border-radius:999px; background:rgba(52,211,153,.14); color:#34D399; border:1px solid rgba(52,211,153,.45)}
+  .pill-back{display:inline-flex; align-items:center; gap:6px; font-size:12.5px; font-weight:700; padding:5px 12px; border-radius:999px; background:rgba(251,113,133,.12); color:var(--red); border:1px solid var(--red)}
+  html[data-theme="light"] .pill-ok{color:#047857}
+  .sbnote{display:flex; gap:8px; align-items:center; padding:0 14px 12px 14px}
+  .sbnote input{flex:1; min-width:0; font:inherit; font-size:13px; padding:8px 11px; border-radius:10px; border:1px solid var(--line); background:var(--card2); color:var(--ink); outline:none}
+  .sbnote input:focus{border-color:var(--blue); box-shadow:0 0 0 3px rgba(59,130,246,.18)}
+  .confirmback{background:var(--red); color:#fff; padding:8px 14px; font-size:13px}
+  .retry{background:transparent; color:var(--ink); border:1px solid var(--line); padding:7px 12px; font-size:13px}
+  .btn:disabled{cursor:not-allowed}
+  .qrow.acted .qt .t1{opacity:.75}
+  .act-tag{font-size:11.5px; font-weight:700; padding:1px 7px; border-radius:999px}
+  .act-tag.accept{background:rgba(52,211,153,.14); color:#34D399}
+  html[data-theme="light"] .act-tag.accept{color:#047857}
+  .act-tag.send_back{background:rgba(251,113,133,.12); color:var(--red)}
+  .toast{position:fixed; z-index:60; right:22px; bottom:22px; padding:10px 16px; border-radius:12px; font-size:13px; font-weight:650; background:var(--pop); color:var(--ink); border:1px solid var(--line); box-shadow:0 12px 30px -10px rgba(0,0,0,.5); opacity:0; transform:translateY(8px); transition:opacity .2s, transform .2s; pointer-events:none}
+  .toast.show{opacity:1; transform:none}
+  .toast.ok{border-color:rgba(52,211,153,.6)}
+  .toast.back{border-color:var(--red)}
+  .toast.bad{border-color:var(--red); color:var(--red)}
 </style>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%228%22%20fill%3D%22%239146FF%22%2F%3E%3Cg%20transform%3D%22translate%284%204%29%22%20fill%3D%22%23fff%22%3E%3Cpath%20d%3D%22M4.3%202%202.8%205.8v14.4h4.6V23h2.6l2.8-2.8h4.3L22.2%2015V2H4.3zm16.1%2012.1-3.1%203.1h-4.9l-2.8%202.8v-2.8H5.6V3.8h14.8v10.3z%22%2F%3E%3Crect%20x%3D%2211.1%22%20y%3D%227%22%20width%3D%221.9%22%20height%3D%225.4%22%20rx%3D%22.4%22%2F%3E%3Crect%20x%3D%2215.9%22%20y%3D%227%22%20width%3D%221.9%22%20height%3D%225.4%22%20rx%3D%22.4%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E">
 </head>
 <body>
-<div class="panel" id="panel">
+<div class="app folded" id="app">
   <header>
-    <span class="logo"></span>
-    <h1>Shared status</h1>
-    <span class="sample" id="data-label">SAMPLE DATA</span>
-    <div class="badge pulse" id="alert" title="Items blocked or waiting on you">3</div>
+    <div class="brand">
+      <div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="#fff"><path d="M4.3 2 2.8 5.8v14.4h4.6V23h2.6l2.8-2.8h4.3L22.2 15V2H4.3zm16.1 12.1-3.1 3.1h-4.9l-2.8 2.8v-2.8H5.6V3.8h14.8v10.3z"/><rect x="11.1" y="7" width="1.9" height="5.4" rx=".4"/><rect x="15.9" y="7" width="1.9" height="5.4" rx=".4"/></svg></div>
+      <div><h1>twitch.tv/fidencio</h1><div class="sub">Live on Twitch · Deepkeep &amp; Fleet · <span id="snapLabel">live status feed</span></div></div>
+    </div>
+    <div class="hright">
+      <div class="now-playing" id="now-playing" title="Now Playing">
+        <span class="np-note" aria-hidden="true">♪</span>
+        <span class="np-track" id="np-track"></span>
+      </div>
+      <div class="cluster"><div class="avs" id="avs"></div><div class="lbl" id="working"></div></div>
+      <span class="modebadge" id="modeBadge" hidden></span>
+      <div class="toggle" role="group" aria-label="Theme"><button id="tLight" type="button" data-pref="light" aria-pressed="false">Light</button><button id="tDark" type="button" data-pref="dark" aria-pressed="false">Dark</button><button id="tSystem" type="button" data-pref="system" aria-pressed="false" title="Follow the Windows light/dark setting">System</button></div>
+    </div>
   </header>
-
-
-  <section class="warn" id="warn">
-    <h2>Approval warning</h2>
-    <div class="who" id="warn-who"></div>
-    <div id="warn-action"></div>
-    <div class="count" id="warn-count"></div>
-    <button id="expedite" type="button" disabled>Expedite (Fid only)</button>
-    <div class="hint" id="warn-hint">A typed "no" goes to Chief of Staff only. This panel cannot receive it.</div>
-  </section>
-
-  <section class="done-today" id="done-today" title="Finished working-group jobs today">
-    <span>Completed today</span>
-    <b id="done-count">0</b>
-    <span class="note" id="done-note"></span>
-  </section>
-
-  <section class="missions" id="missions">
-    <h2>Open missions</h2>
-    <div id="mission-open"></div>
-    <div class="sub"><h2>Completed today</h2><div id="mission-done" class="done-list"></div></div>
-  </section>
-
-  <section class="queue">
-    <h2>Work queue</h2>
-    <div class="legend"><span class="g">In progress</span><span class="a">Blocked</span><span class="r">Waiting on you</span><span class="i">Idle</span><span class="u">Unknown</span></div>
-    <div id="queue"></div>
-  </section>
-
-  <section class="strip card">
-    <h2>Weekly usage shares</h2>
-    <div class="owner" id="spend-note"></div>
-    <div id="spend"></div>
-  </section>
-
-  <section class="feed card">
-    <h2>Live feed</h2>
-    <div id="feed"></div>
-  </section>
-
-  <footer id="foot"><span id="foot-text">Click a row to see its detail.</span><span id="last-change"></span></footer>
-
-  <div class="detail" id="detail">
-    <button class="back" id="back">‹ Back</button>
-    <h3 id="d-job"></h3>
-    <div class="meta" id="d-meta"></div>
-    <div class="body" id="d-body"></div>
-    <div class="note">Later, clicking a row will open this detail in chat.</div>
-  </div>
+  <div class="usage" id="usage" aria-label="Weekly usage shares"></div>
+  <main>
+    <section class="mapcol" id="mapcol" aria-hidden="true">
+      <div class="legend" id="legend"></div>
+      <div class="mapwrap" id="mapwrap"><svg class="map" id="svg"></svg><div class="pop" id="pop"></div></div>
+    </section>
+    <aside class="side" id="side">
+      <div class="sideScroll" id="sideScroll">
+        <div id="queue"></div>
+        <div class="feed" id="feed"></div>
+      </div>
+    </aside>
+    <button class="handle" id="mapHandle" type="button" aria-controls="mapcol" aria-expanded="false" title="Pull out the Live Map" aria-label="Pull out the Live Map">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
+    </button>
+  </main>
+  <div class="stale" id="stale">Status feed not updating</div>
 </div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<!-- Same feed contract as live panel.html: status-data.js (window.STATUS_DATA) and now-playing.js (window.NOW_PLAYING). -->
 <script src="status-data.js"></script>
-<script src="approval-state.js"></script>
-
+<script src="now-playing.js"></script>
 <script>
-// ---- Data comes from status-data.js, the shared status list. ----
-let state = window.STATUS_DATA;
+(function(){
+  'use strict';
+  const params = new URLSearchParams(location.search);
 
-const SAMPLE_NOW = new Date("2026-12-23T13:15:00-06:00");
-function age(iso){
-  const ref = state.sample ? SAMPLE_NOW : new Date();
-  const m = Math.max(0, Math.round((ref - new Date(iso))/60000));
-  return m < 60 ? m + "m" : Math.floor(m/60) + "h " + (m%60) + "m";
-}
-const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  // ---- strict stream-safe allowlist: only these 9 bots are ever rendered ----
+  const BOTS = [
+    {name:'Chief of Staff', short:'CoS', color:'#3B82F6'},
+    {name:'Game Studio', short:'Game Studio', color:'#10B981'},
+    {name:'Grok Bot', short:'Grok Bot', color:'#8B5CF6'},
+    {name:'Content Engine', short:'Content', color:'#F59E0B'},
+    {name:'XSB', short:'XSB', color:'#EC4899'},
+    {name:'dr eggbot', short:'dr eggbot', color:'#14B8A6'},
+    {name:'Nightly Audit Engineer', short:'Nightly Audit', color:'#F43F5E'},
+    {name:'Mission Router', short:'Router', color:'#6366F1'},
+    {name:'Engineering Lead', short:'Eng Lead', color:'#84CC16'}
+  ];
+  const ALLOWED = new Set(BOTS.map(b => b.name));
+  const isAllowed = n => ALLOWED.has(String(n || '').trim());
+  const botOf = n => BOTS.find(b => b.name === String(n || '').trim()) || null;
+  const laneOf = n => BOTS.findIndex(b => b.name === String(n || '').trim());
 
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const safeImg = s => (typeof s === 'string' && /^data:image\/(webp|png|jpeg|gif);base64,[A-Za-z0-9+/=]+$/.test(s)) ? s : '';
 
-function markOverflow(){
-  document.querySelectorAll(".marquee").forEach(box => {
-    const inner = box.querySelector(":scope > span:not(.dup)");
-    if (!inner) return;
-    const dup = box.querySelector(":scope > span.dup");
-    const extra = Math.ceil(inner.scrollWidth - box.clientWidth);
-    if (extra > 1) {
-      box.classList.add("overflowing");
-      if (!dup) {
-        const copy = inner.cloneNode(true);
-        copy.classList.add("dup");
-        copy.setAttribute("aria-hidden", "true");
-        box.appendChild(copy);
-      }
-      // About 14 px per second, half the previous 28 px per second.
-      // Mission marquees (open missions and Completed today, titles and owners) run at 28 px per second.
-      const travel = inner.offsetWidth;
-      const inMissions = !!box.closest(".missions");
-      box.style.setProperty("--dur", inMissions
-        ? Math.max(6, travel / 28).toFixed(1) + "s"
-        : Math.max(12, travel / 14).toFixed(1) + "s");
-      box.style.removeProperty("--shift");
-    } else {
-      box.classList.remove("overflowing");
-      if (dup) dup.remove();
-      box.style.removeProperty("--shift");
-      box.style.removeProperty("--dur");
-    }
-  });
-}
+  // ---- theme: Light | Dark | System. Default Dark (stream) when nothing is saved.
+  // ?theme=light|dark|system overrides for this load and is not written to localStorage.
+  const THEME_KEY = 'status-panel-theme';
+  const THEME_PREFS = ['light', 'dark', 'system'];
+  const THEME_SURFACE = {light: '#FFFFFF', dark: '#12151C'};
+  const darkMq = window.matchMedia('(prefers-color-scheme: dark)');
+  function readStoredTheme(){
+    try { const v = localStorage.getItem(THEME_KEY); return THEME_PREFS.includes(v) ? v : null; } catch (e) { return null; }
+  }
+  function storeTheme(v){ try { localStorage.setItem(THEME_KEY, v); } catch (e) {} }
+  const urlTheme = params.get('theme');
+  let themePref = THEME_PREFS.includes(urlTheme) ? urlTheme : (readStoredTheme() || 'dark');
+  let resolvedTheme = 'dark';
+  function resolveTheme(pref){
+    if (pref === 'system') return darkMq.matches ? 'dark' : 'light';
+    return pref === 'light' ? 'light' : 'dark';
+  }
+  function setMeta(name, content){
+    let m = document.querySelector('meta[name="' + name + '"]');
+    if (!m) { m = document.createElement('meta'); m.setAttribute('name', name); document.head.appendChild(m); }
+    m.setAttribute('content', content);
+  }
+  function applyTheme(){
+    const t = resolveTheme(themePref);
+    resolvedTheme = t;
+    const root = document.documentElement;
+    root.setAttribute('data-theme', t);
+    root.setAttribute('data-theme-pref', themePref);
+    root.style.colorScheme = t;
+    setMeta('theme-color', THEME_SURFACE[t]);
+    setMeta('color-scheme', t);
+    [['tLight','light'],['tDark','dark'],['tSystem','system']].forEach(([id, pref]) => {
+      const b = document.getElementById(id);
+      const on = themePref === pref;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+    requestWindowTheme(t);
+    if (DATA && !folded) drawMap();
+  }
+  function setTheme(pref, persist){
+    themePref = THEME_PREFS.includes(pref) ? pref : 'dark';
+    if (persist !== false) storeTheme(themePref);
+    applyTheme();
+  }
+  document.getElementById('tLight').onclick = () => setTheme('light');
+  document.getElementById('tDark').onclick = () => setTheme('dark');
+  document.getElementById('tSystem').onclick = () => setTheme('system');
+  const onSchemeChange = () => { if (themePref === 'system') applyTheme(); };
+  if (darkMq.addEventListener) darkMq.addEventListener('change', onSchemeChange);
+  else if (darkMq.addListener) darkMq.addListener(onSchemeChange);
 
-function render(s){
-  const palette = ["#5fd3c4","#f5a623","#7b61ff","#4a90f5","#e8743b","#a259e6"];
-  const colorOf = name => { let h=0; for (const c of name) h=(h*31+c.charCodeAt(0))>>>0; return palette[h%palette.length]; };
-  const initials = name => name.split(/\s+/).map(w=>w[0]).join("").slice(0,2).toUpperCase();
-  document.getElementById("queue").innerHTML = s.queue.map(r => `
-    <div class="row ${r.status}" data-id="${esc(r.id)}" title="Open detail in chat">
-      <span class="avatar" style="background:${colorOf(r.owner)}">${esc(initials(r.owner))}</span>
-      <div><div class="job marquee"><span>${esc(r.job)}</span></div><div class="owner marquee"><span>${esc(r.owner)}</span></div></div>
-      <div class="age">${age(r.since)}</div>
-    </div>`).join("");
-
-  const shareOf = x => Number(x.share != null ? x.share : x.tokens);
-  const max = Math.max(1, ...s.spend.map(shareOf));
-  document.getElementById("spend").innerHTML = s.spend.map(x => `
-    <div class="spend"><span>${esc(x.bot)}</span>
-      <div class="bar"><i style="width:${(shareOf(x)/max*100).toFixed(0)}%"></i></div>
-      <b>${x.share != null ? esc(String(x.share)) + "%" : x.tokens.toLocaleString()}</b></div>`).join("");
-
-  document.getElementById("feed").innerHTML = s.feed.map(e => `
-    <div class="ev"><time>${esc(e.t)}</time><span class="marquee"><span>${esc(e.text)}</span></span></div>`).join("");
-
-  const done = s.completedToday || {};
-  const doneCount = document.getElementById("done-count");
-  const doneNote = document.getElementById("done-note");
-  if (doneCount) doneCount.textContent = (done.count == null ? 0 : done.count);
-  if (doneNote) {
-    if (done.startedFromNow && done.startedAt) {
-      const st = new Date(done.startedAt);
-      doneNote.textContent = isNaN(st) ? "Earlier today not counted" : "Since " + st.toLocaleTimeString("en-US", {hour:"numeric", minute:"2-digit", timeZone:"America/Chicago"}) + " CT";
-    } else {
-      doneNote.textContent = "";
-    }
+  // ---- folded / pulled-out Live Map: default folded; ?map=open ----
+  let folded = params.get('map') !== 'open';
+  function applyFold(animate){
+    const app = document.getElementById('app');
+    app.classList.toggle('folded', folded);
+    const h = document.getElementById('mapHandle');
+    h.setAttribute('aria-expanded', String(!folded));
+    h.title = folded ? 'Pull out the Live Map' : 'Fold the Live Map away';
+    h.setAttribute('aria-label', h.title);
+    document.getElementById('mapcol').setAttribute('aria-hidden', String(folded));
+    if (!folded) { drawMap(); if (animate) setTimeout(drawMap, 460); }
+    else hidePop();
+  }
+  // ---- native WebView2 host bridge ----
+  // Inside StatusPanelHost.exe, WebView2 exposes window.chrome.webview. The page then sends the
+  // resolved theme and the expand/fold request straight to its own native window, which paints the
+  // Windows 11 title bar itself. Strict allowlist on the host side: {type:'theme',theme:'light'|'dark'}
+  // and {type:'window',expanded:bool,...}. Chrome, Edge, OBS (?readonly=1) and file:// have no
+  // chrome.webview, so they keep the existing behaviour exactly.
+  const NATIVE_HOST = (function(){
+    try { return !!(window.chrome && window.chrome.webview && typeof window.chrome.webview.postMessage === 'function'); } catch (e) { return false; }
+  })();
+  function postNativeHost(msg){
+    if (!NATIVE_HOST || !BRIDGE.interactive) return false;
+    try { window.chrome.webview.postMessage(msg); return true; } catch (e) { return false; }
   }
 
-  const ms = s.missions || {open:[], completedToday:[]};
-  const openBox = document.getElementById("mission-open");
-  const doneBox = document.getElementById("mission-done");
-  if (openBox) openBox.innerHTML = (ms.open && ms.open.length) ? ms.open.map(m => `
-    <div class="m" data-open-mid="${esc(m.id)}"><div class="mh">${m.ticket ? `<span class="tk">` + esc(m.ticket) + "</span>" : ""}${m.overflow ? `<span class="ovf" title="Marked for overflow">Overflow</span>` : ""}<div class="mt marquee"><span>${m.priority === "high" ? '<span class="hp">HIGH</span>' : ""}${esc(m.title)}</span></div></div><div class="mo marquee"><span>${esc(m.displayOwner || m.owner)}</span></div>
-      <div class="ms ${m.state === "blocked" ? "blocked" : m.state === "waiting on Fid" ? "waiting" : m.state === "paused" ? "paused" : ""}">${esc(m.stateLabel || m.state)}</div></div>`).join("")
-    : `<div class="empty">No open missions</div>`;
-  if (doneBox) doneBox.innerHTML = (ms.completedToday && ms.completedToday.length) ? ms.completedToday.map(m => `
-    <div class="m" data-mid="${esc(m.id)}" title="Click for details"><div><div class="mh">${m.ticket ? `<span class="tk">` + esc(m.ticket) + "</span>" : ""}<div class="mt marquee"><span>${esc(m.title)}</span></div></div><div class="mo marquee"><span>${esc(m.displayOwner || m.owner)}</span></div></div>
-      <div class="ms">${esc(new Date(m.completedAt).toLocaleTimeString("en-US", {hour:"numeric", minute:"2-digit", timeZone:"America/Chicago"}))}</div></div>`).join("")
-    : `<div class="empty">No missions completed yet</div>`;
-
-  document.getElementById("data-label").textContent = s.sample ? "SAMPLE DATA" : "LIVE SNAPSHOT";
-  document.getElementById("foot-text").textContent = s.sample
-    ? "Foundation only, sample data. Click a row to see its detail."
-    : "Snapshot from each bot's latest readable message. Click a row to see its detail.";
-  showLastChange(s);
-  const spendBox = document.getElementById("spend");
-  const noteEl = document.getElementById("spend-note");
-  if (noteEl) noteEl.textContent = (s.spend && s.spend.length) ? (s.spendNote || "") : "";
-  if (!s.spend || s.spend.length === 0) {
-    spendBox.innerHTML = `<div class="owner">${esc(s.spendNote || "Token spend is not shown.")}</div>`;
+  // ---- desktop window expand / fold (localhost interactive mode only) ----
+  // Clicking the pull-out arrow also asks panel_server.py to resize the real Chrome --app=
+  // window (380 -> 1120 wide, and back). Read-only views (?readonly=1, file://) never call it.
+  let winChain = Promise.resolve();
+  function requestWindowState(expanded){
+    if (!BRIDGE.interactive || !BRIDGE.token) return winChain;
+    if (NATIVE_HOST) { postNativeHost({type: 'window', expanded: !!expanded, client_width: Math.round(window.innerWidth), client_height: Math.round(window.innerHeight)}); return winChain; }
+    winChain = winChain.then(() => fetch('/api/window-state', {
+      method: 'POST', credentials: 'same-origin', cache: 'no-store',
+      headers: {'Content-Type': 'application/json', 'X-Review-Token': BRIDGE.token},
+      body: JSON.stringify({expanded: !!expanded, client_width: Math.round(window.innerWidth), client_height: Math.round(window.innerHeight)})
+    })).then(r => r.json().catch(() => null)).then(j => {
+      if (j && j.resized) setTimeout(() => { if (!folded) drawMap(); }, 80);
+    }).catch(() => {});
+    return winChain;
   }
-  const alerts = s.queue.filter(r => r.status === "blocked" || r.status === "waiting").length;
-  const b = document.getElementById("alert");
-  b.textContent = alerts;
-  b.classList.toggle("pulse", alerts > 0);
-  markOverflow();
-}
+  document.getElementById('mapHandle').onclick = () => { folded = !folded; applyFold(true); requestWindowState(!folded); };
 
-// Click-through: show the row's detail in the panel. Later this can open it in chat instead.
-const labels = {"in-progress":"In progress","blocked":"Blocked","waiting":"Waiting on you","idle":"Idle","unknown":"Unknown"};
-function openDetail(id){
-  const r = state.queue.find(x => x.id === id);
-  if (!r) return;
-  document.getElementById("d-job").textContent = r.job;
-  document.getElementById("d-meta").textContent = `${r.owner} · ${labels[r.status] || r.status} · sitting ${age(r.since)}`;
-  document.getElementById("d-body").textContent = r.detail || "No detail yet.";
-  document.getElementById("detail").classList.add("open");
-}
-document.getElementById("queue").addEventListener("click", e => {
-  const row = e.target.closest(".row");
-  if (row) openDetail(row.dataset.id);
-});
+  // ---- Windows title-bar / DWM theme sync (localhost interactive mode only) ----
+  // Sends the resolved theme so panel_server.py can match the Windows 11 border and caption.
+  // Identical consecutive themes are skipped. Read-only views never call it.
+  let lastPostedTheme = null;
+  let themeChain = Promise.resolve();
+  function requestWindowTheme(theme){
+    if (typeof BRIDGE === 'undefined' || !BRIDGE.interactive || !BRIDGE.token) return themeChain;
+    if (theme !== 'light' && theme !== 'dark') return themeChain;
+    if (theme === lastPostedTheme) return themeChain;
+    lastPostedTheme = theme;
+    if (NATIVE_HOST) { postNativeHost({type: 'theme', theme: theme}); return themeChain; }
+    themeChain = themeChain.then(() => fetch('/api/window-theme', {
+      method: 'POST', credentials: 'same-origin', cache: 'no-store',
+      headers: {'Content-Type': 'application/json', 'X-Review-Token': BRIDGE.token},
+      body: JSON.stringify({theme: theme})
+    })).catch(() => { if (lastPostedTheme === theme) lastPostedTheme = null; });
+    return themeChain;
+  }
 
-function fmtTime(iso){
-  const d = new Date(iso);
-  return isNaN(d) ? "" : d.toLocaleTimeString("en-US", {hour:"numeric", minute:"2-digit", timeZone:"America/Chicago"}) + " CT";
-}
-function openMissionDetail(id){
-  const list = (state.missions && state.missions.completedToday) || [];
-  const m = list.find(x => x.id === id);
-  if (!m) return;
-  const d = m.detail || {};
-  document.getElementById("d-job").textContent = m.title;
-  document.getElementById("d-meta").textContent = `${m.owner} · Completed · ${fmtTime(m.completedAt)}`;
-  const lines = [];
-  if (m.ticket) lines.push("Ticket: " + m.ticket);
-  lines.push("Owner: " + (d.owner || m.owner));
-  if (d.workingOnIt) lines.push("Worked on it: " + d.workingOnIt);
-  lines.push("Completed: " + fmtTime(m.completedAt));
-  if (d.priority) lines.push("Priority: " + d.priority);
-  if (d.doneWhen) lines.push("Done when: " + d.doneWhen);
-  if (d.source) lines.push("Started from: " + d.source);
-  if (d.fidFinalized) lines.push("Fid finalized: " + d.fidFinalized);
-  if (d.working) lines.push("Working evidence: " + d.working);
-  else if (d.botReport) lines.push("Bot report: " + d.botReport);
-  if (!m.detail) lines.push("More detail arrives with the next status update.");
-  document.getElementById("d-body").textContent = lines.join("\n");
-  document.getElementById("detail").classList.add("open");
-}
-document.getElementById("mission-done").addEventListener("click", e => {
-  const item = e.target.closest(".m[data-mid]");
-  if (item) openMissionDetail(item.dataset.mid);
-});
-function openMissionDetailOpen(id){
-  const list = (state.missions && state.missions.open) || [];
-  const m = list.find(x => x.id === id);
-  if (!m) return;
-  const d = m.detail || {};
-  document.getElementById("d-job").textContent = m.title;
-  document.getElementById("d-meta").textContent = `${m.owner} · ${m.stateLabel || m.state}`;
-  const lines = [];
-  if (m.ticket) lines.push("Ticket: " + m.ticket);
-  lines.push("Owner: " + m.owner);
-  if (d.workingOnIt) lines.push("Working on it: " + d.workingOnIt);
-  lines.push("State: " + (m.stateLabel || m.state));
-  if (m.openedAt) lines.push("Opened: " + fmtTime(m.openedAt));
-  document.getElementById("d-body").textContent = lines.join("\n");
-  document.getElementById("detail").classList.add("open");
-}
-document.getElementById("mission-open").addEventListener("click", e => {
-  const item = e.target.closest(".m[data-open-mid]");
-  if (item) openMissionDetailOpen(item.dataset.openMid);
-});
-document.getElementById("back").addEventListener("click", () => document.getElementById("detail").classList.remove("open"));
-if (location.hash.startsWith("#detail=")) openDetail(location.hash.slice(8));
+  // ---- time helpers (America/Chicago) ----
+  const fmtT = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleTimeString('en-US', {hour:'numeric', minute:'2-digit', timeZone:'America/Chicago'}); };
+  const fmtD = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('en-US', {month:'short', day:'numeric', timeZone:'America/Chicago'}); };
+  const dayKey = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('en-CA', {timeZone:'America/Chicago'}); };
 
-
-function statusMap(s){
-  const m = {};
-  (s && s.queue || []).forEach(r => { m[r.id || r.owner] = r.status; });
-  return m;
-}
-function showLastChange(s){
-  const el = document.getElementById("last-change");
-  if (!el) return;
-  if (!s || !s.snapshot) { el.textContent = ""; return; }
-  const d = new Date(s.snapshot);
-  if (isNaN(d)) { el.textContent = ""; return; }
-  el.textContent = "Last change " + d.toLocaleTimeString("en-US", {hour:"numeric", minute:"2-digit", timeZone:"America/Chicago"}) + " CT";
-}
-function alertIfNewlyWaiting(prev, next){
-  const became = (next.queue || []).some(r => r.status === "waiting" && prev[r.id || r.owner] !== "waiting");
-  if (!became) return;
-  const panel = document.getElementById("panel");
-  panel.classList.remove("wait-flash");
-  void panel.offsetWidth;
-  panel.classList.add("wait-flash");
-}
-
-// Event-driven refresh: call update(newState) when the status list changes.
-window.update = function(newState){
-  const prev = statusMap(state);
-  state = Object.assign({}, state, newState);
-  render(state);
-  alertIfNewlyWaiting(prev, state);
-};
-
-// Watch status-data.js for changes and reload it only then. This reacts to file changes; it does not poll.
-try {
-  const src = new URL("status-data.js", location.href).href;
-  new EventSource("/events?file=" + encodeURIComponent(src)).onmessage = () => {
-    const el = document.createElement("script");
-    el.src = "status-data.js?v=" + Date.now();
-    el.onload = () => {
-      const prev = statusMap(state);
-      state = window.STATUS_DATA;
-      render(state);
-      alertIfNewlyWaiting(prev, state);
-      el.remove();
-    };
-    document.body.appendChild(el);
+  const ICON = {
+    Installed:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
+    Verified:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+    Waiting:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    Revised:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>',
+    Open:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="7"/></svg>',
+    Blocked:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg>'
   };
-} catch (e) { /* opened without the panel server: window.update still works */ }
+  ICON.Drafted = ICON.Open;
 
-render(state);
+  function hashIn(s){ const m = String(s || '').match(/\b[0-9a-f]{8}(?:[0-9a-f]{4,56})?\b/); return m ? m[0] : ''; }
 
-// Every 15 seconds, re-read status-data.js and redraw only when its data changed.
-// A script tag is used because fetch cannot read a local file page.
-(function watchStatusFile(){
-  let lastText = JSON.stringify(window.STATUS_DATA);
-  function check(){
-    const el = document.createElement("script");
-    el.src = "status-data.js?v=" + Date.now();
-    el.onload = () => {
-      const nextText = JSON.stringify(window.STATUS_DATA);
-      el.remove();
-      if (nextText === lastText) return;
-      lastText = nextText;
-      window.update(window.STATUS_DATA);
+  // ---- map the live status-data.js feed into the Live Map model ----
+  let DATA = null;
+  let avatars = {};
+  function buildModel(s){
+    s = s || {};
+    (s.queue || []).forEach(r => { if (r && isAllowed(r.owner) && safeImg(r.avatar)) avatars[r.owner] = r.avatar; });
+    const bots = BOTS.map(b => {
+      const row = (s.queue || []).find(r => r && String(r.owner || '').trim() === b.name);
+      return Object.assign({}, b, {status: row ? String(row.status || 'unknown') : 'unknown', avatar: avatars[b.name] || '', job: row ? String(row.job || '') : ''});
+    });
+    const ms = s.missions || {};
+    const openRaw = (ms.open || []).filter(m => m && isAllowed(m.owner));
+    const mk = (m, kind) => {
+      const waiting = m.state === 'waiting on Fid';
+      const at = kind === 'done' ? m.completedAt : m.openedAt;
+      const d = m.detail || {};
+      const proof = kind === 'done' ? String(d.working || d.botReport || '') : '';
+      let status;
+      if (kind === 'done') status = /\binstall/i.test(m.title || '') ? 'Installed' : 'Verified';
+      else if (waiting) status = 'Waiting';
+      else if (m.state === 'blocked') status = 'Blocked';
+      else status = 'Open';
+      const revised = /\b(sent back|send[- ]back|revis(e|ed|ion)|rebase[d]?|rejected)\b/i.test(String(m.stateLabel || '') + ' ' + String(m.state || ''));
+      return {
+        id: String(m.ticket || m.id || ''), key: String(m.id || m.ticket || ''), title: String(m.title || ''), bot: String(m.owner).trim(),
+        at, time: fmtT(at), day: fmtD(at), dayKey: dayKey(at), state: String(m.stateLabel || m.state || ''),
+        status: revised ? 'Revised' : status, kind: revised ? 'revised' : (kind === 'done' ? 'done' : (waiting ? 'waiting' : 'open')),
+        waiting, priority: m.priority || 'normal', hash: hashIn(m.title) || hashIn(proof), proof,
+        openedAt: m.openedAt || d.openedAt || '', source: typeof d.source === 'string' ? d.source : '', doneWhen: d.doneWhen || ''
+      };
     };
+    const waiting = openRaw.filter(m => m.state === 'waiting on Fid').map(m => mk(m, 'open'))
+      .sort((a, b) => new Date(b.at) - new Date(a.at));
+    const openOther = openRaw.filter(m => m.state !== 'waiting on Fid').map(m => mk(m, 'open'));
+    const done = (ms.completedToday || []).filter(m => m && isAllowed(m.owner)).map(m => mk(m, 'done'));
+    const activity = openOther.concat(done).sort((a, b) => new Date(b.at) - new Date(a.at));
+    // weekly usage shares: keep allowlisted bots and the aggregate "Other bots" bucket only
+    const spend = (s.spend || []).filter(x => x && (isAllowed(x.bot) || String(x.bot).trim() === 'Other bots'));
+    let nOpen = 0, nWaiting = 0;
+    openRaw.forEach(m => { if (m.state === 'waiting on Fid') nWaiting++; else if (m.state !== 'paused') nOpen++; });
+    const ct = s.completedToday || {};
+    return {
+      bots, waiting, activity, spend, spendNote: String(s.spendNote || ''),
+      snapshot: s.snapshot || '', nowLabel: s.snapshot ? fmtT(s.snapshot) : '',
+      counts: {open: nOpen, waiting: nWaiting, doneToday: ct.count == null ? done.length : ct.count, allTime: ms.allTimeCompleted}
+    };
+  }
+
+  const avHtml = (b, cls) => '<span class="av ' + (cls || '') + '">' + (b.avatar ? '<img src="' + b.avatar + '" alt="">' : '<span class="ini" style="background:' + b.color + '">' + esc(b.short.slice(0, 2)) + '</span>') + '<span class="dot"></span></span>';
+  const tagHtml = b => '<span class="tag" style="color:' + b.color + ';background:' + b.color + '26">' + esc(b.name) + '</span>';
+
+  function renderHeader(){
+    const cls = st => st === 'in-progress' ? 'working' : (st === 'waiting' || st === 'blocked' || st === 'idle' ? st : '');
+    document.getElementById('avs').innerHTML = DATA.bots.map(b => avHtml(b, cls(b.status))).join('');
+    const n = DATA.bots.filter(b => b.status === 'in-progress').length;
+    document.getElementById('working').innerHTML = '<b>' + n + '</b> working now';
+    document.getElementById('legend').innerHTML = '<span class="lt"><span class="trunksw"></span>live</span>' +
+      DATA.bots.map(b => '<span class="pill"><i style="background:' + b.color + '"></i>' + esc(b.short) + '</span>').join('');
+    document.getElementById('snapLabel').textContent = DATA.snapshot ? 'updated ' + fmtT(DATA.snapshot) + ' CT' : 'live status feed';
+  }
+
+  const USAGE_COLORS = {'Chief of Staff':'#3B82F6','Game Studio':'#10B981','Grok Bot':'#8B5CF6','Content Engine':'#F59E0B','XSB':'#EC4899','dr eggbot':'#14B8A6','Nightly Audit Engineer':'#F43F5E','Mission Router':'#6366F1','Engineering Lead':'#84CC16','Other bots':'#6B7280'};
+  function renderUsage(){
+    const shareOf = x => Number(x.share != null ? x.share : x.tokens) || 0;
+    const total = DATA.spend.reduce((a, x) => a + shareOf(x), 0) || 1;
+    let h = '<span class="ut">Weekly usage</span>';
+    if (DATA.spend.length) {
+      h += '<div class="ubar">' + DATA.spend.map(x => '<i style="width:' + (shareOf(x) / total * 100).toFixed(2) + '%;background:' + (USAGE_COLORS[x.bot] || '#6B7280') + '" title="' + esc(x.bot) + '"></i>').join('') + '</div>';
+      h += '<div class="ukeys">' + DATA.spend.map(x => '<span class="uk"><i style="background:' + (USAGE_COLORS[x.bot] || '#6B7280') + '"></i>' + esc(x.bot) + ' <b>' + (x.share != null ? esc(x.share) + '%' : esc(x.tokens)) + '</b></span>').join('') + '</div>';
+      h += '<span class="unote">' + esc(DATA.spendNote) + '</span>';
+    } else {
+      h += '<span class="unote">' + esc(DATA.spendNote || 'Usage shares are not shown.') + '</span>';
+    }
+    const c = DATA.counts;
+    h += '<div class="stats"><span class="stat">Completed today<b>' + esc(c.doneToday) + '</b></span><span class="stat">Open<b>' + esc(c.open) + '</b></span><span class="stat wait">Waiting<b>' + esc(c.waiting) + '</b></span></div>';
+    const ub = document.getElementById('usage'); ub.innerHTML = h; ub.title = DATA.spendNote;
+  }
+
+  let openReview = params.get('review');
+  let pinned = params.get('hover');
+  let highlight = null;
+
+  // ---- review actions: interactive only when panel_server.py injected a CSRF token ----
+  const BRIDGE = (function(){
+    const m = document.querySelector('meta[name="review-csrf"]');
+    const b = window.__REVIEW_BRIDGE__ || null;
+    const tok = m ? String(m.getAttribute('content') || '') : '';
+    const http = location.protocol === 'http:' && /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
+    const forcedRO = params.get('readonly') === '1';
+    const interactive = !!(http && tok && b && b.enabled === true && b.readonly !== true && !forcedRO);
+    return {interactive, token: interactive ? tok : '', readonlyFlag: forcedRO || !!(b && b.readonly)};
+  })();
+  const ACTIONS = {};          // ticket -> {action, state: 'sending'|'done'|'error', note, error, submitted_at}
+  let sbOpen = null;           // ticket whose Send back note box is open
+  let sbDraft = '';
+
+  function actOf(w){ return ACTIONS[w.id] || null; }
+  function actedDone(w){ const a = actOf(w); return a && a.state === 'done' ? a : null; }
+
+  function modeBadge(){
+    const el = document.getElementById('modeBadge');
+    if (!el) return;
+    el.hidden = false;
+    if (BRIDGE.interactive) { el.textContent = 'Local review · Accept / Send back on'; el.classList.add('live'); el.title = 'Served by the localhost panel server: clicks go straight to Chief of Staff'; }
+    else { el.textContent = 'Read-only stream view'; el.classList.remove('live'); el.title = 'Read-only: opened as a local file or with ?readonly=1'; }
+  }
+
+  let toastT = null;
+  function toast(msg, cls){
+    const t = document.getElementById('toast'); if (!t) return;
+    t.textContent = msg; t.className = 'toast show ' + (cls || '');
+    clearTimeout(toastT); toastT = setTimeout(() => { t.className = 'toast'; }, 3200);
+  }
+
+  function newIdem(){
+    try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch (e) {}
+    return 'k-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
+  }
+
+  async function hydrateActions(){
+    if (!BRIDGE.interactive) return;
+    try {
+      const r = await fetch('/api/recent-actions', {method: 'GET', headers: {'X-Review-Token': BRIDGE.token}, cache: 'no-store', credentials: 'same-origin'});
+      if (!r.ok) return;
+      const j = await r.json();
+      (j.actions || []).forEach(a => {
+        if (!a || !/^M-\d+$/.test(a.ticket || '') || (a.action !== 'accept' && a.action !== 'send_back')) return;
+        const cur = ACTIONS[a.ticket];
+        if (cur && cur.state === 'sending') return;
+        ACTIONS[a.ticket] = {action: a.action, state: 'done', note: a.note || '', submitted_at: a.submitted_at || '', hash: a.hash || ''};
+      });
+      if (DATA) renderAll();
+    } catch (e) { /* server unreachable: stay as-is */ }
+  }
+
+  async function submitAction(w, action, note){
+    if (!BRIDGE.interactive) return;
+    const cur = ACTIONS[w.id];
+    if (cur && (cur.state === 'sending' || cur.state === 'done')) return;
+    const idem = (cur && cur.idem) || newIdem();
+    ACTIONS[w.id] = {action, state: 'sending', note: note || '', idem};
+    renderSide(); drawMap();
+    let ok = false, msg = '', dup = false, submitted = '';
+    try {
+      const body = {action, ticket: w.id, hash: w.hash || '', title: String(w.title || '').slice(0, 240), note: String(note || '').slice(0, 1000), idempotency_key: idem};
+      const r = await fetch('/api/review-action', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Review-Token': BRIDGE.token}, body: JSON.stringify(body), cache: 'no-store', credentials: 'same-origin'});
+      let j = null; try { j = await r.json(); } catch (e) {}
+      if (r.ok && j && j.ok) { ok = true; dup = !!j.duplicate; submitted = j.submitted_at || ''; if (j.action) action = j.action; }
+      else msg = (j && j.error) ? j.error : ('Request failed (HTTP ' + r.status + ')');
+    } catch (e) {
+      msg = 'Could not reach the local panel server';
+    }
+    if (ok) {
+      ACTIONS[w.id] = {action, state: 'done', note: note || '', idem, submitted_at: submitted, duplicate: dup};
+      sbOpen = null; sbDraft = '';
+      toast(action === 'accept' ? w.id + ' accepted · sent to Chief of Staff' : w.id + ' sent back · routed to Chief of Staff', action === 'accept' ? 'ok' : 'back');
+    } else {
+      ACTIONS[w.id] = {action, state: 'error', note: note || '', idem, error: msg};
+      toast(w.id + ' not sent: ' + msg, 'bad');
+    }
+    renderSide(); drawMap();
+  }
+
+  function reviewCard(w){
+    const b = botOf(w.bot);
+    const live = BRIDGE.interactive;
+    const a = actOf(w);
+    const head = '<div class="rh"><div><div class="t1">' + esc(w.id) + ' · ' + esc(w.title) + '</div><div class="t2">' + tagHtml(b) + '<span>Opened ' + esc(w.day) + ', ' + esc(w.time) + ' CT</span></div></div><span class="pv' + (live ? ' live' : '') + '">' + (live ? 'Local review' : 'Read-only') + '</span></div>';
+    const body = '<div class="rb">' +
+        '<div class="k">Status</div><div class="v">' + esc(w.state) + (w.priority === 'high' ? ' · HIGH priority' : '') + '</div>' +
+        '<div class="k">SHA-256</div><div class="v">' + (w.hash ? '<code>' + esc(w.hash) + '</code> <span style="color:var(--muted)">from the mission title</span>' : '<span style="color:var(--muted)">No hash in the live status feed for this mission</span>') + '</div>' +
+        '<div class="k">Proof</div><div class="v">' + (w.proof ? esc(w.proof) : '<span style="color:var(--muted)">Proof appears here once the mission is verified and completed.</span>') + '</div>' +
+        '<div class="k">Scope</div><div class="v">' + esc(w.title) + '</div>' +
+      '</div>';
+    let foot;
+    if (!live) {
+      foot = '<div class="ra"><span class="ro">Read-only on stream — approve in Chief of Staff chat</span><button class="btn cancel" type="button" data-cancel="1">Close</button><button class="btn sendback" type="button" disabled aria-disabled="true" title="Read-only on stream — approve in Chief of Staff chat">Send back</button><button class="btn accept" type="button" disabled aria-disabled="true" title="Read-only on stream — approve in Chief of Staff chat">Accept</button></div>';
+    } else if (a && a.state === 'done') {
+      const pill = a.action === 'accept' ? '<span class="pill-ok" data-state="accepted">✓ Accepted · sent to Chief of Staff</span>' : '<span class="pill-back" data-state="sent_back">↩ Sent back · routed to Chief of Staff</span>';
+      foot = '<div class="ra"><span class="ro ok">' + (a.action === 'accept' ? 'Your Accept was delivered with ' + esc(w.id) + (w.hash ? ' and hash ' + esc(w.hash.slice(0, 12)) : '') + '.' : 'Your Send back was delivered' + (a.note ? ' with your note.' : '.')) + '</span>' + pill + '<button class="btn cancel" type="button" data-cancel="1">Close</button></div>';
+    } else if (a && a.state === 'sending') {
+      foot = '<div class="ra"><span class="ro" data-state="sending">Sending…</span><button class="btn cancel" type="button" disabled>Close</button><button class="btn sendback" type="button" disabled>Send back</button><button class="btn accept" type="button" disabled>Sending…</button></div>';
+    } else {
+      const err = a && a.state === 'error';
+      const left = err ? '<span class="ro bad" data-state="error">Not sent: ' + esc(a.error) + '</span>' : '<span class="ro">One click sends this straight to Chief of Staff.</span>';
+      if (sbOpen === w.id && !err) {
+        foot = '<div class="sbnote"><input type="text" id="sbNote" maxlength="1000" placeholder="Optional note for the owning bot…" value="' + esc(sbDraft) + '" aria-label="Optional note for the owning bot"><button class="btn cancel" type="button" data-sbcancel="1">Cancel</button><button class="btn confirmback" type="button" data-sbconfirm="' + esc(w.id) + '">Confirm send back</button></div>';
+      } else {
+        foot = '<div class="ra">' + left + '<button class="btn cancel" type="button" data-cancel="1">Close</button>' +
+          (err ? '<button class="btn retry" type="button" data-retry="' + esc(w.id) + '">Retry</button>' : '') +
+          '<button class="btn sendback" type="button" data-sendback="' + esc(w.id) + '">Send back</button><button class="btn accept" type="button" data-accept="' + esc(w.id) + '">' + (err && a.action === 'accept' ? 'Accept again' : 'Accept') + '</button></div>';
+      }
+    }
+    return '<div class="rc" data-rc="' + esc(w.id) + '">' + head + body + foot + '</div>';
+  }
+
+  function whenLabel(a){ return '<span class="when-full">' + esc(a.day) + ', ' + esc(a.time) + ' CT</span><span class="when-short">' + esc(a.day) + '</span>'; }
+
+  function renderSide(){
+    const q = document.getElementById('queue');
+    let h = '<div class="qhead" data-k="qh">Waiting on Fid <span class="count">' + DATA.waiting.length + '</span></div>';
+    if (!DATA.waiting.length) h += '<div class="empty">Nothing waiting on Fid</div>';
+    DATA.waiting.forEach(w => {
+      const b = botOf(w.bot);
+      const ad = actedDone(w);
+      h += '<div class="qrow' + (ad ? ' acted' : '') + '" data-k="w:' + esc(w.key) + '" data-id="' + esc(w.key) + '"><div class="qt"><div class="t1">' + (w.priority === 'high' ? '<span class="st Revised">HIGH</span> ' : '') + esc(w.title) + '</div><div class="t2"><span class="tk">' + esc(w.id) + '</span>' + tagHtml(b) + '<span>' + whenLabel(w) + '</span></div></div>' +
+        (ad ? '<span class="act-tag ' + ad.action + '">' + (ad.action === 'accept' ? 'Accepted' : 'Sent back') + '</span>' : '') + '<button class="btn review' + (openReview === w.key ? ' open' : '') + '" type="button" data-review="' + esc(w.key) + '">' + (openReview === w.key ? 'Close' : 'Review') + '</button></div>';
+      if (openReview === w.key) h += reviewCard(w);
+    });
+    q.innerHTML = h;
+    const f = document.getElementById('feed');
+    let g = '<div class="fhead" data-k="fh">Activity <span class="count" style="background:var(--card2);color:var(--muted)">' + DATA.activity.length + '</span><span class="hint">Open missions and completed today</span></div>';
+    if (!DATA.activity.length) g += '<div class="empty">No activity yet</div>';
+    DATA.activity.forEach(a => {
+      const b = botOf(a.bot);
+      g += '<div class="frow" data-k="a:' + esc(a.key) + '" data-id="' + esc(a.key) + '"><div class="ft"><div class="t1">' + esc(a.title) + '</div><div class="t2"><span class="tk">' + esc(a.id) + '</span>' + tagHtml(b) + '<span>' + (a.kind === 'done' ? '<span class="when-verb">Completed </span>' : '<span class="when-verb">Opened </span>') + whenLabel(a) + '</span></div></div>' +
+        '<div class="st ' + a.status + '">' + (ICON[a.status] || '') + '<span>' + esc(a.status) + '</span></div></div>';
+    });
+    f.innerHTML = g;
+    q.querySelectorAll('[data-review]').forEach(btn => btn.onclick = () => { openReview = openReview === btn.dataset.review ? null : btn.dataset.review; renderSide(); drawMap(); });
+    q.querySelectorAll('[data-cancel]').forEach(btn => btn.onclick = () => { openReview = null; renderSide(); drawMap(); });
+    // Read-only views: Accept / Send back stay disabled with no handlers.
+    if (BRIDGE.interactive) {
+      const find = id => DATA.waiting.find(w => w.id === id);
+      q.querySelectorAll('[data-accept]').forEach(btn => btn.onclick = () => { const w = find(btn.dataset.accept); if (w) { btn.disabled = true; submitAction(w, 'accept', ''); } });
+      q.querySelectorAll('[data-sendback]').forEach(btn => btn.onclick = () => { sbOpen = btn.dataset.sendback; sbDraft = ''; renderSide(); drawMap(); const i = document.getElementById('sbNote'); if (i) i.focus(); });
+      q.querySelectorAll('[data-sbcancel]').forEach(btn => btn.onclick = () => { sbOpen = null; sbDraft = ''; renderSide(); drawMap(); });
+      const confirm = id => { const w = find(id); const i = document.getElementById('sbNote'); if (w) submitAction(w, 'send_back', i ? i.value : sbDraft); };
+      q.querySelectorAll('[data-sbconfirm]').forEach(btn => btn.onclick = () => confirm(btn.dataset.sbconfirm));
+      const inp = document.getElementById('sbNote');
+      if (inp) {
+        inp.oninput = () => { sbDraft = inp.value; };
+        inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); confirm(sbOpen); } else if (e.key === 'Escape') { sbOpen = null; sbDraft = ''; renderSide(); drawMap(); } };
+      }
+      q.querySelectorAll('[data-retry]').forEach(btn => btn.onclick = () => { const w = find(btn.dataset.retry); const a = w && ACTIONS[w.id]; if (w && a) { const act = a.action, note = a.note; ACTIONS[w.id] = Object.assign({}, a, {state: 'idle'}); submitAction(w, act, note); } });
+    }
+    const bindHover = r => {
+      r.onmouseenter = () => { highlight = r.dataset.id; if (!folded) drawMap(); r.classList.add('hl'); };
+      r.onmouseleave = () => { highlight = null; if (!folded) drawMap(); r.classList.remove('hl'); };
+    };
+    f.querySelectorAll('.frow').forEach(bindHover);
+    q.querySelectorAll('.qrow').forEach(bindHover);
+  }
+
+  // ---- map geometry ----
+  const G = {};
+  function measure(){
+    const wrap = document.getElementById('mapwrap');
+    const wr = wrap.getBoundingClientRect();
+    G.W = wr.width; G.H = wr.height;
+    const rows = {};
+    document.getElementById('side').querySelectorAll('[data-k]').forEach(el => { const r = el.getBoundingClientRect(); rows[el.dataset.k] = {y: r.top - wr.top + r.height / 2, top: r.top - wr.top, h: r.height}; });
+    G.rows = rows;
+    G.axisX = 80; G.trunkX = 104; G.lane0 = 150;
+    const right = G.W - 34;
+    G.gap = (right - G.lane0) / (BOTS.length - 1);
+    G.laneX = i => G.lane0 + i * G.gap;
+  }
+  const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+  function drawMap(){
+    if (!DATA || folded) return;
+    measure();
+    if (G.W < 50) return;
+    const svg = document.getElementById('svg');
+    const trunk = css('--trunk'), blue = css('--blue'), line = css('--line'), muted = css('--muted'), red = css('--red'), card = css('--card');
+    const R = G.rows;
+    const qh = R['qh'];
+    const feedEl = document.getElementById('feed').getBoundingClientRect();
+    const wrapTop = document.getElementById('mapwrap').getBoundingClientRect().top;
+    const NY = feedEl.top - wrapTop;
+    let s = '<defs><filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3"/></filter></defs>';
+    const label = (y, txt) => '<text x="' + (G.axisX - 12) + '" y="' + (y + 4) + '" text-anchor="end" font-size="12" fill="' + muted + '" font-family="Inter, sans-serif">' + esc(txt) + '</text>';
+    const trunkTop = qh ? Math.max(4, qh.y) : 10;
+    s += '<line x1="' + G.trunkX + '" y1="' + trunkTop + '" x2="' + G.trunkX + '" y2="' + (G.H - 8) + '" stroke="' + trunk + '" stroke-width="3" stroke-linecap="round"/>';
+    DATA.bots.forEach((b, i) => { s += '<line x1="' + G.laneX(i) + '" y1="' + (NY + 2) + '" x2="' + G.laneX(i) + '" y2="' + (G.H - 8) + '" stroke="' + b.color + '" stroke-opacity=".16" stroke-width="2"/>'; });
+
+    const nodes = [];
+    const visible = y => y > -20 && y < G.H + 20;
+    DATA.waiting.forEach(w => {
+      const r = R['w:' + w.key]; if (!r || !visible(r.y)) return;
+      const li = laneOf(w.bot); if (li < 0) return;
+      const b = BOTS[li], x = G.laneX(li), y = r.y;
+      s += label(y, w.time);
+      s += '<line x1="' + x + '" y1="' + y + '" x2="' + (G.W - 6) + '" y2="' + y + '" stroke="' + b.color + '" stroke-opacity=".38" stroke-width="1.6" stroke-dasharray="4 4"/>';
+      s += '<circle cx="' + (G.W - 6) + '" cy="' + y + '" r="3.5" fill="' + card + '" stroke="' + b.color + '" stroke-width="1.6"/>';
+      const down = Math.min(G.H - 10, Math.max(y + 40, NY + 120 + li * 6));
+      const ad = actedDone(w);
+      if (ad && ad.action === 'accept') {
+        // accepted locally: solid curve merging into the trunk, like a verified item
+        const my = Math.min(G.H - 10, Math.max(down, NY - 6));
+        s += '<path d="M ' + x + ' ' + y + ' L ' + x + ' ' + (my - 26) + ' C ' + x + ' ' + (my - 12) + ', ' + (G.trunkX + 22) + ' ' + (my - 4) + ', ' + G.trunkX + ' ' + my + '" fill="none" stroke="' + b.color + '" stroke-width="2.4" stroke-linecap="round"/>';
+        s += '<circle cx="' + G.trunkX + '" cy="' + my + '" r="7" fill="' + trunk + '"/>';
+        s += '<path d="M ' + (G.trunkX - 3.2) + ' ' + my + ' l 2.3 2.4 l 4.2 -4.6" fill="none" stroke="' + card + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>';
+      } else if (ad && ad.action === 'send_back') {
+        const my = Math.min(G.H - 10, Math.max(down, NY - 6));
+        s += '<path d="M ' + x + ' ' + y + ' L ' + x + ' ' + (my - 26) + ' C ' + x + ' ' + (my - 12) + ', ' + (G.trunkX + 22) + ' ' + (my - 4) + ', ' + (G.trunkX + 9) + ' ' + my + '" fill="none" stroke="' + red + '" stroke-width="2.3" stroke-dasharray="5 4.5" stroke-linecap="round"/>';
+        s += '<path d="M ' + (G.trunkX + 15) + ' ' + (my - 5) + ' l -6 5 l 6 5" fill="none" stroke="' + red + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>';
+      } else {
+        s += '<path d="M ' + x + ' ' + y + ' L ' + x + ' ' + (down - 40) + ' C ' + x + ' ' + (down - 20) + ', ' + (x - 18) + ' ' + (down - 12) + ', ' + (x - 26) + ' ' + down + '" fill="none" stroke="' + b.color + '" stroke-width="2.2" stroke-dasharray="5 5" stroke-linecap="round" opacity=".9"/>';
+      }
+      nodes.push({item: w, x, y, b, waiting: true, acted: ad ? ad.action : ''});
+    });
+
+    const acts = DATA.activity;
+    let prevY = NY, prevDay = null;
+    acts.forEach(a => {
+      const r = R['a:' + a.key]; if (!r || !visible(r.y)) return;
+      const y = r.y;
+      const li = laneOf(a.bot); if (li < 0) return;
+      const b = BOTS[li], x = G.laneX(li);
+      s += label(y, a.time);
+      if (prevDay && a.dayKey !== prevDay && (y - prevY) > 30) {
+        const dy = (y + prevY) / 2;
+        s += '<line x1="' + (G.trunkX + 14) + '" y1="' + dy + '" x2="' + (G.W - 8) + '" y2="' + dy + '" stroke="' + line + '" stroke-width="1" stroke-dasharray="2 5"/>';
+        s += '<rect x="' + (G.W - 70) + '" y="' + (dy - 9) + '" width="60" height="18" rx="9" fill="' + card + '"/>';
+        s += '<text x="' + (G.W - 40) + '" y="' + (dy + 4) + '" text-anchor="middle" font-size="10.5" font-weight="700" fill="' + muted + '" font-family="Inter, sans-serif">' + esc(a.day) + '</text>';
+      }
+      prevY = y; prevDay = a.dayKey;
+      nodes.push({item: a, x, y, b});
+      if (a.kind === 'done') {
+        const my = y + 26;
+        s += '<path d="M ' + x + ' ' + Math.min(y, NY + 2) + ' L ' + x + ' ' + y + '" stroke="' + b.color + '" stroke-width="2.4" stroke-linecap="round" opacity=".95"/>';
+        s += '<path d="M ' + x + ' ' + y + ' L ' + x + ' ' + (y + 8) + ' C ' + x + ' ' + (y + 20) + ', ' + (G.trunkX + 22) + ' ' + (my - 4) + ', ' + G.trunkX + ' ' + my + '" fill="none" stroke="' + b.color + '" stroke-width="2.4" stroke-linecap="round"/>';
+        s += '<circle cx="' + G.trunkX + '" cy="' + my + '" r="7" fill="' + trunk + '"/>';
+        s += '<path d="M ' + (G.trunkX - 3.2) + ' ' + my + ' l 2.3 2.4 l 4.2 -4.6" fill="none" stroke="' + card + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>';
+      } else if (a.kind === 'revised') {
+        const my = y + 26;
+        s += '<path d="M ' + x + ' ' + y + ' L ' + x + ' ' + (y + 8) + ' C ' + x + ' ' + (y + 20) + ', ' + (G.trunkX + 22) + ' ' + (my - 4) + ', ' + (G.trunkX + 9) + ' ' + my + '" fill="none" stroke="' + red + '" stroke-width="2.3" stroke-dasharray="5 4.5" stroke-linecap="round"/>';
+        s += '<path d="M ' + (G.trunkX + 15) + ' ' + (my - 5) + ' l -6 5 l 6 5" fill="none" stroke="' + red + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>';
+      } else {
+        const top = Math.min(y, NY + 2);
+        s += '<line x1="' + x + '" y1="' + top + '" x2="' + x + '" y2="' + (y + 22) + '" stroke="' + b.color + '" stroke-width="2.2" stroke-dasharray="5 5" stroke-linecap="round" opacity=".85"/>';
+      }
+    });
+
+    // Now line
+    s += '<line x1="' + (G.axisX - 4) + '" y1="' + NY + '" x2="' + G.W + '" y2="' + NY + '" stroke="' + blue + '" stroke-width="6" opacity=".18" filter="url(#glow)"/>';
+    s += '<line x1="' + (G.axisX - 4) + '" y1="' + NY + '" x2="' + G.W + '" y2="' + NY + '" stroke="' + blue + '" stroke-width="2"/>';
+    s += '<circle cx="' + (G.axisX - 4) + '" cy="' + NY + '" r="4" fill="' + blue + '"/>';
+    DATA.bots.forEach((b, i) => { s += '<circle cx="' + G.laneX(i) + '" cy="' + NY + '" r="4.2" fill="' + b.color + '" stroke="' + card + '" stroke-width="1.5"/>'; });
+    s += '<circle cx="' + G.trunkX + '" cy="' + NY + '" r="4.2" fill="' + blue + '"/>';
+    const pw = 62, ph = 22;
+    s += '<rect x="' + (G.axisX - 12 - pw) + '" y="' + (NY - ph / 2) + '" width="' + pw + '" height="' + ph + '" rx="' + (ph / 2) + '" fill="' + blue + '"/>';
+    s += '<text x="' + (G.axisX - 12 - pw / 2) + '" y="' + (NY + 4.5) + '" text-anchor="middle" font-size="12.5" font-weight="700" fill="#fff" font-family="Inter, sans-serif">Now</text>';
+    s += '<text x="' + (G.axisX - 12 - pw / 2) + '" y="' + (NY + ph / 2 + 14) + '" text-anchor="middle" font-size="11" font-weight="650" fill="' + blue + '" font-family="Inter, sans-serif">' + esc(DATA.nowLabel) + '</text>';
+
+    G.nodes = nodes;
+    nodes.forEach(n => {
+      const a = n.item, hl = highlight === a.key || pinned === a.key || openReview === a.key;
+      const ring = hl ? '<circle cx="' + n.x + '" cy="' + n.y + '" r="19" fill="' + n.b.color + '" opacity=".18"/>' : '';
+      s += '<g class="node" data-id="' + esc(a.key) + '" style="cursor:pointer">' + ring;
+      const stroke = a.kind === 'revised' ? red : n.b.color;
+      s += '<circle cx="' + n.x + '" cy="' + n.y + '" r="14" fill="' + card + '" stroke="' + stroke + '" stroke-width="' + (hl ? 3 : 2.2) + '"' + ((n.waiting && !n.acted) || a.kind === 'open' ? ' stroke-dasharray="3 2.5"' : '') + (n.acted === 'send_back' ? ' stroke="' + red + '"' : '') + '/>';
+      if (n.b.avatar) {
+        const cid = 'c' + esc(a.key).replace(/[^A-Za-z0-9_-]/g, '_');
+        s += '<clipPath id="' + cid + '"><circle cx="' + n.x + '" cy="' + n.y + '" r="11.5"/></clipPath>';
+        s += '<image href="' + n.b.avatar + '" x="' + (n.x - 11.5) + '" y="' + (n.y - 11.5) + '" width="23" height="23" clip-path="url(#' + cid + ')" preserveAspectRatio="xMidYMid slice"/>';
+      } else {
+        s += '<circle cx="' + n.x + '" cy="' + n.y + '" r="11.5" fill="' + n.b.color + '"/>';
+      }
+      s += '<circle cx="' + n.x + '" cy="' + n.y + '" r="17" fill="transparent"/></g>';
+    });
+    svg.innerHTML = s;
+    svg.querySelectorAll('.node').forEach(g => {
+      g.addEventListener('mouseenter', () => showPop(g.dataset.id));
+      g.addEventListener('mouseleave', () => { if (!pinned) hidePop(); });
+      g.addEventListener('click', () => { pinned = pinned === g.dataset.id ? null : g.dataset.id; if (pinned) showPop(pinned); else hidePop(); drawMap(); });
+    });
+    if (pinned) showPop(pinned);
+  }
+
+  function findItem(key){
+    return DATA.waiting.find(w => w.key === key) || DATA.activity.find(a => a.key === key) || null;
+  }
+  function showPop(key){
+    const n = (G.nodes || []).find(n => n.item.key === key); if (!n) return;
+    const a = n.item, b = botOf(a.bot), pop = document.getElementById('pop');
+    const proof = a.proof || (a.kind === 'done' ? '' : a.state + (a.openedAt ? ' · opened ' + fmtD(a.openedAt) + ', ' + fmtT(a.openedAt) + ' CT' : ''));
+    pop.innerHTML = '<div class="ph">' + avHtml(b) + '<div><div class="pt">' + (a.id ? esc(a.id) + ' · ' : '') + esc(a.title) + '</div><div class="pm">' + esc(b.name) + ' · ' + esc(a.day) + ', ' + esc(a.time) + ' CT</div></div></div>' +
+      '<div class="pd">' + esc(proof) + '</div>' +
+      '<div class="pf"><span class="chip">' + (a.hash ? 'sha256 ' + esc(a.hash.slice(0, 12)) : 'no hash in feed') + '</span><span class="sp">' + esc(n.waiting ? (n.acted === 'accept' ? 'Accepted · sent to Chief of Staff' : n.acted === 'send_back' ? 'Sent back · routed to Chief of Staff' : 'Waiting on Fid') : a.status) + '</span></div>';
+    pop.classList.add('show');
+    const pw = pop.offsetWidth, ph = pop.offsetHeight;
+    let left = n.x + 26, top = n.y - ph / 2;
+    if (left + pw > G.W - 8) left = n.x - 26 - pw;
+    if (top < 4) top = 4;
+    if (top + ph > G.H - 4) top = G.H - ph - 4;
+    pop.style.left = left + 'px'; pop.style.top = top + 'px';
+    document.querySelectorAll('.frow').forEach(r => r.classList.toggle('hl', r.dataset.id === key));
+  }
+  function hidePop(){ document.getElementById('pop').classList.remove('show'); if (!highlight) document.querySelectorAll('.frow.hl').forEach(r => r.classList.remove('hl')); }
+
+  function renderAll(){ if (!DATA) return; renderHeader(); renderUsage(); renderSide(); drawMap(); }
+
+  // ---- feed loading: same mechanism as live panel.html (script tags, works on file:// and HTTP) ----
+  let lastStatusText = null;
+  function applyStatus(s){
+    if (!s || typeof s !== 'object') return;
+    const txt = JSON.stringify(s);
+    if (txt === lastStatusText) return;
+    lastStatusText = txt;
+    const scroll = document.getElementById('sideScroll').scrollTop;
+    DATA = buildModel(s);
+    if (openReview && !DATA.waiting.some(w => w.key === openReview)) openReview = null;
+    renderAll();
+    document.getElementById('sideScroll').scrollTop = scroll;
+    document.getElementById('stale').classList.remove('show');
+  }
+  let statusFails = 0;
+  function loadScript(src, ok, fail){
+    const el = document.createElement('script');
+    el.src = src + '?v=' + Date.now();
+    el.onload = () => { el.remove(); ok(); };
+    el.onerror = () => { el.remove(); if (fail) fail(); };
     document.body.appendChild(el);
   }
-  setInterval(check, 15000);
+  function pollStatus(){
+    loadScript('status-data.js', () => { statusFails = 0; try { applyStatus(window.STATUS_DATA); } catch (e) {} },
+      () => { statusFails++; if (statusFails >= 1) document.getElementById('stale').classList.add('show'); });
+  }
+  setInterval(pollStatus, 15000);
+  // ---- Spotify Now Playing: same behavior as live panel.html (blank when paused or empty) ----
+  let lastTrack = null;
+  function cleanTrack(raw){ return String(raw || '').replace(/^[\s♪♫]+/, '').trim(); }
+  function renderNowPlaying(np){
+    const box = document.getElementById('now-playing'), trackEl = document.getElementById('np-track');
+    const text = cleanTrack(np && np.text);
+    if (text === lastTrack) return;
+    lastTrack = text;
+    if (!text) { box.classList.remove('show'); trackEl.textContent = ''; return; }
+    trackEl.textContent = text;
+    box.title = 'Now Playing: ' + text;
+    box.classList.add('show');
+  }
+  function pollNp(){ loadScript('now-playing.js', () => renderNowPlaying(window.NOW_PLAYING), () => {}); }
+  setInterval(pollNp, 15000);
+
+  let rt = null;
+  const redraw = () => { clearTimeout(rt); rt = setTimeout(() => { if (!folded) drawMap(); }, 100); };
+  window.addEventListener('resize', redraw);
+  document.getElementById('sideScroll').addEventListener('scroll', () => { if (!folded) drawMap(); }, {passive: true});
+  document.getElementById('mapcol').addEventListener('transitionend', () => { if (!folded) drawMap(); });
+
+  modeBadge();
+  hydrateActions();
+
+  window.LiveMap = {data: () => DATA, folded: () => folded, setTheme, showPop: k => { pinned = k; drawMap(); }};
+
+  applyTheme();  // resolved theme + theme-color + one /api/window-theme in interactive mode
+  try { applyStatus(window.STATUS_DATA); } catch (e) {}
+  renderNowPlaying(window.NOW_PLAYING);
+  applyFold(false);
+  if (!folded) requestWindowState(true);  // ?map=open in the interactive app window: widen it too
 })();
-
-
-// Window reflow: when the window is resized, remeasure every marquee so text that newly
-// fits stops scrolling and text that newly overflows starts scrolling. Lightly debounced.
-(function remeasureOnResize(){
-  let t = null;
-  const again = () => { clearTimeout(t); t = setTimeout(() => { markOverflow(); }, 120); };
-  window.addEventListener("resize", again);
-  if (window.ResizeObserver) {
-    try { new ResizeObserver(again).observe(document.getElementById("panel")); } catch (e) {}
-  }
-})();
-
-function renderWarning(){
-  const box = document.getElementById("warn");
-  const st = window.APPROVAL_STATE || {pending:null};
-  const p = st.pending;
-  if (!p) { box.classList.remove("show"); return; }
-  box.classList.add("show");
-  document.getElementById("warn-who").textContent = p.bot || "";
-  document.getElementById("warn-action").textContent = p.action || "";
-  const btn = document.getElementById("expedite");
-  const count = document.getElementById("warn-count");
-  const hint = document.getElementById("warn-hint");
-  if (p.hardStop) {
-    count.textContent = "Hard stop. Not counting down.";
-    btn.disabled = true;
-    hint.textContent = "A hard stop is never skipped. Waiting for Fid.";
-    return;
-  }
-  if (p.vetoed) {
-    count.textContent = "Canceled by a typed no.";
-    btn.disabled = true;
-    hint.textContent = "The typed no was recorded for Chief of Staff. The relay to the acting bot is not built.";
-    return;
-  }
-  if (p.expedited) {
-    count.textContent = "Expedited by Fid.";
-    btn.disabled = true;
-    hint.textContent = "Recorded only. No action was run from this panel.";
-    return;
-  }
-  const left = Math.max(0, Math.ceil((new Date(p.ends) - new Date()) / 1000));
-  count.textContent = left > 0 ? left + "s" : "Countdown ended";
-  btn.disabled = true;
-  hint.textContent = "A typed \"no\" goes to Chief of Staff only. Expedite is Fid's alone and cannot be proven by a click here, so this button stays off.";
-}
-document.getElementById("expedite").addEventListener("click", () => {});
-renderWarning();
-// Tick once a second only while a countdown is showing. No network polling.
-if (window.APPROVAL_STATE && window.APPROVAL_STATE.pending && !window.APPROVAL_STATE.pending.hardStop) {
-  const tick = setInterval(() => {
-    renderWarning();
-    const p = window.APPROVAL_STATE && window.APPROVAL_STATE.pending;
-    if (!p || p.vetoed || p.expedited || new Date(p.ends) <= new Date()) clearInterval(tick);
-  }, 1000);
-}
 </script>
 </body>
 </html>
